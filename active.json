@@ -1,1 +1,36 @@
-{}
+{
+  "MMT": {
+    "sym": "MMT",
+    "side": "LONG",
+    "price": 0.1331,
+    "entry_high": 0.135762,
+    "entry_low": 0.130438,
+    "valid_until": "2026-11-29T09:00:17.761328+03:00",
+    "pumped": 159.70665235916022,
+    "shed": 57.981368917904284,
+    "net": 9.125180150456366,
+    "cap_at_low": 25275761.251409627,
+    "group": "Small",
+    "low_7d": 0.12374046009713305,
+    "high_7d": 0.3213622065320867,
+    "low_2d": 0.12374046009713305,
+    "pump_2d": 9.125180150456366,
+    "pump_midpoint": 0.22255133331460986,
+    "sl": 0.11979,
+    "tp1": 0.1386,
+    "tp2": 0.1433,
+    "runner": 0.32136221,
+    "reason": "Small pumped +159.7%, shed -58.0% DONE, net +9.1% - LONG bounce now | Spike was 99d ago | Monthly Pump +246.8% Shed -59.4% Weekly HL = HL, expect HH | MEXC 24h -5.06% cooled",
+    "time": "2026-11-29T08:00:17.761328+03:00",
+    "warned_5d": false,
+    "days_since_spike": 99,
+    "spike_pct": 0,
+    "leg": 1,
+    "leg2_active": false,
+    "tp1_only": false,
+    "monthly_pump": 246.77248677248676,
+    "monthly_shed": -59.38358254501068,
+    "weekly_state": "HL",
+    "mw_source": "MEXC-PERPS"
+  }
+}
