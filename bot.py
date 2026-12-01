@@ -1,4 +1,8 @@
 # V900.3 FINAL - PERPS ONLY - BINANCE OUT - MULTI-EXCHANGE MONTHLY/WEEKLY
+# V900.3 PATCHED - 3 HOLES FIXED - STILL V900.3 - DO NOT RENAME
+# FIX 1: MEXC vs Gecko 5% check now ENFORCED (was defined but never used)
+# FIX 2: SHED DONE GUARD 90%+ -> goes to LONG watch, not SKIP to nothing
+# FIX 3: SHORT SL 10% -> 7% (entry * 1.07) - LONG SL stays 10%
 # MONTHLY/WEEKLY: MEXC Perps -> Bybit Perps -> Bitget Perps -> OKX Perps -> CoinGecko
 # BINANCE REMOVED - NOT USED ANYWHERE
 # ENTRY / SL / TP / VOL / 24H = MEXC ONLY. Other exchanges ONLY for Monthly High/Low + Weekly Low.
@@ -90,8 +94,6 @@ def check_weekly_structure(weekly_lows):
         return "LL", "New LL - Anticipate LH next - WAIT, DO NOT BUY"
 
 def get_mexc_kline(sym, interval):
-    # PERPS - MEXC - FIRST TRY
-    # URL: /kline/EVAA_USDT?interval=Month1 - Columnar: {"time":[], "open":[], "high":[], "low":[], "close":[]}
     try:
         url = f"https://contract.mexc.com/api/v1/contract/kline/{sym}_USDT?interval={interval}"
         headers = {"User-Agent": "Mozilla/5.0", "Content-Type": "application/json"}
@@ -120,7 +122,6 @@ def get_mexc_kline(sym, interval):
         return []
 
 def get_bybit_kline(sym, interval):
-    # PERPS - Bybit - SECOND TRY - NO BINANCE
     mapping = {"Month1": "M", "Week1": "W", "Day1": "D"}
     b_interval = mapping.get(interval, interval)
     try:
@@ -138,7 +139,6 @@ def get_bybit_kline(sym, interval):
         return []
 
 def get_bitget_kline(sym, interval):
-    # PERPS - Bitget - THIRD TRY - NO BINANCE
     mapping = {"Month1": "1M", "Week1": "1W", "Day1": "1D"}
     g = mapping.get(interval, interval)
     try:
@@ -156,7 +156,6 @@ def get_bitget_kline(sym, interval):
         return []
 
 def get_okx_kline(sym, interval):
-    # PERPS - OKX - FOURTH TRY - NO BINANCE
     mapping = {"Month1": "1M", "Week1": "1W", "Day1": "1D"}
     bar = mapping.get(interval, interval)
     try:
@@ -174,7 +173,6 @@ def get_okx_kline(sym, interval):
         return []
 
 def get_kline_any(sym, interval):
-    # MEXC -> Bybit -> Bitget -> OKX - NO BINANCE
     for name, func in [("MEXC-PERPS", get_mexc_kline), ("BYBIT-PERPS", get_bybit_kline), ("BITGET-PERPS", get_bitget_kline), ("OKX-PERPS", get_okx_kline)]:
         candles = func(sym, interval)
         if candles and len(candles) >= 1:
@@ -195,7 +193,6 @@ def get_gecko_90d(gecko_id):
         return []
 
 def get_monthly_weekly(sym, gecko_id, current_price):
-    # MULTI-EXCHANGE - MEXC -> Bybit -> Bitget -> OKX -> CoinGecko - NO BINANCE
     monthly_low = 0
     monthly_high = 0
     weekly_lows = []
@@ -255,7 +252,6 @@ def get_group(cap_at_low):
 
 # --- V900.3 LIQUIDITY TPs - SAME NAME ---
 def get_consolidation_levels(sym, side, entry):
-    # MEXC 4h candles - find where price consolidated
     candles = []
     for interval in ["Hour4", "Min240", "4h"]:
         candles = get_mexc_kline(sym, interval)
@@ -291,8 +287,9 @@ def get_consolidation_levels(sym, side, entry):
 def get_tps_range(side, high, low, ret2, entry, sym=""):
     rng = high - low
     ret1 = ret2 * 0.5
+    # FIX 3: SHORT SL 10% -> 7% - LONG SL stays 10%
     if side == "SHORT":
-        tp1_old = high - ret1 * rng; tp2_old = high - ret2 * rng; runner_old = high - 1.00 * rng; sl = entry * 1.10
+        tp1_old = high - ret1 * rng; tp2_old = high - ret2 * rng; runner_old = high - 1.00 * rng; sl = entry * 1.07
     else:
         tp1_old = low + ret1 * rng; tp2_old = low + ret2 * rng; runner_old = low + 1.00 * rng; sl = entry * 0.90
     if sym:
@@ -650,6 +647,12 @@ def run_once():
         spark = g.get("spark_7d", [])
         if not spark:
             print(f"{sym} SKIP - No 7d sparkline"); continue
+        # FIX 1: MEXC vs Gecko check - ENFORCED
+        if global_price > 0:
+            mexc_diff = abs(price_exec - global_price) / global_price * 100
+            if mexc_diff > MEXC_VS_GECKO_MAX_DIFF:
+                print(f"{sym} SKIP - MEXC vs GECKO DIFF - {mexc_diff:.1f}% > {MEXC_VS_GECKO_MAX_DIFF:.0f}% (MEXC {fmt(price_exec)} vs Gecko {fmt(global_price)}) - prices disagree, do not trust pumped/shed")
+                continue
         low_7d = min(spark); high_7d = max(spark); low_2d = get_low_2d(spark)
         pump_2d = (global_price - low_2d) / low_2d * 100 if low_2d > 0 else 0
         pump_midpoint = (low_2d + high_7d) / 2 if low_2d > 0 else 0
@@ -694,11 +697,13 @@ def run_once():
         print(f"{sym} Spike: {days_ago}d ago (+{spike_pct:.0f}%) | Shed ratio: {shed_ratio*100:.0f}% | MEXC 24h: {change_24h:+.2f}%")
         if days_ago < 2:
             print(f"{sym} SKIP - Spike {days_ago}d ago - TOO EARLY"); continue
-        if shed < expected_shed:
-            if shed_ratio >= SHED_DONE_BLOCK:
-                print(f"{sym} SKIP - SHED DONE GUARD - {shed_ratio*100:.0f}% done"); continue
+        # FIX 2: SHED DONE GUARD - 90%+ shed now goes to LONG, not SKIP to nothing
+        if shed < expected_shed and shed_ratio < SHED_DONE_BLOCK:
             side = "SHORT"; reason = f"{group} pumped +{pumped:.1f}% hit +{pump_thresh}%, shed only -{shed:.1f}%, expected -{expected_shed}% - SHORT now | Spike was {days_ago}d ago | Monthly Pump +{monthly_pump:.1f}% Shed {monthly_shed:.1f}% Weekly {weekly_state}"
         else:
+            # Either shed >= expected, OR shed is 90%+ done (almost done) -> LONG bounce
+            if shed_ratio >= SHED_DONE_BLOCK and shed < expected_shed:
+                print(f"{sym} SHED DONE GUARD - {shed_ratio*100:.0f}% done - treating as LONG (was SKIP before patch)")
             if net <= 0:
                 print(f"{sym} SKIP LONG - Net {net:.1f}% <= 0"); continue
             if abs(change_24h) > SHED_COOLING_MAX:
