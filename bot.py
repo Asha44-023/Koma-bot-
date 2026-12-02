@@ -3,6 +3,7 @@
 # FIX 1: MEXC vs Gecko 5% check now ENFORCED (was defined but never used)
 # FIX 2: SHED DONE GUARD 90%+ -> goes to LONG watch, not SKIP to nothing
 # FIX 3: SHORT SL 10% -> 7% (entry * 1.07) - LONG SL stays 10%
+# FIX 4: 24H COOLDOWN AFTER TP2/RUNNER - stops flip signal like BULLA SHORT after LONG TP2
 # MONTHLY/WEEKLY: MEXC Perps -> Bybit Perps -> Bitget Perps -> OKX Perps -> CoinGecko
 # BINANCE REMOVED - NOT USED ANYWHERE
 # ENTRY / SL / TP / VOL / 24H = MEXC ONLY. Other exchanges ONLY for Monthly High/Low + Weekly Low.
@@ -74,6 +75,29 @@ def send_telegram(msg):
 
 def fmt(p):
     return f"{p:.8f}".rstrip('0').rstrip('.')
+
+# --- FIX 4: 24H COOLDOWN AFTER TP2/RUNNER ---
+def is_in_cooldown(sym):
+    history = load_json(HISTORY_FILE, [])
+    if not isinstance(history, list):
+        return False
+    now = datetime.now(TZ)
+    for rec in reversed(history[-20:]):
+        if rec.get("sym") != sym:
+            continue
+        hit = str(rec.get("hit", ""))
+        if "TP2" in hit or "RUNNER" in hit:
+            try:
+                t_out = datetime.fromisoformat(str(rec.get("time_out","")).replace("Z","+00:00"))
+                if t_out.tzinfo is None:
+                    t_out = t_out.replace(tzinfo=TZ)
+                hours = (now - t_out).total_seconds() / 3600
+                if hours < 24:
+                    print(f"{sym} SKIP - COOLDOWN - {hit} hit {hours:.1f}h ago, wait 24h")
+                    return True
+            except:
+                pass
+    return False
 
 # --- MONTHLY / WEEKLY - MULTI-EXCHANGE, BINANCE OUT ---
 def calc_monthly_pump(monthly_low, monthly_high):
@@ -250,7 +274,7 @@ def get_group(cap_at_low):
     elif cap_at_low <= 2_000_000_000: return "Mid", 100.0, 30.0, 0.60
     else: return "Big", 60.0, 20.0, 0.53
 
-# --- V900.3 LIQUIDITY TPs - SAME NAME ---
+# --- V900.3 LIQUIDITY TPs - SAME NAME - 4H UNCHANGED ---
 def get_consolidation_levels(sym, side, entry):
     candles = []
     for interval in ["Hour4", "Min240", "4h"]:
@@ -287,7 +311,6 @@ def get_consolidation_levels(sym, side, entry):
 def get_tps_range(side, high, low, ret2, entry, sym=""):
     rng = high - low
     ret1 = ret2 * 0.5
-    # FIX 3: SHORT SL 10% -> 7% - LONG SL stays 10%
     if side == "SHORT":
         tp1_old = high - ret1 * rng; tp2_old = high - ret2 * rng; runner_old = high - 1.00 * rng; sl = entry * 1.07
     else:
@@ -538,7 +561,7 @@ def check_active_tps(active, mexc, global_data):
                 if cur < bounce_high or bounce_high == 0: sig["bounce_high"] = cur; bounce_high = cur
                 if not bounce_done and cur <= bounce_target:
                     sig["bounce_done"] = True
-                    send_telegram(f"📉 <b>{sym} LEG 2 - DIP REACHED</b> - {group}\nTP1 was {fmt(tp1_price)} -> Dipped to {fmt(cur)} (-{LEG2_BOUNCE_PCT*100:.0f}%)\nNow WAIT for hold - re-entry when price rises 2% above dip low.\nDip Low so far: {fmt(bounce_high)}\nDo NOT enter yet.")
+                    send_telegram(f"📉 <b>{sym} LEG 2 - DIP REACHED</b> - {group}\nTP1 was {fmt(tp1_price)} -> Dipped to {fmt(cur)} (-{LEG2_BOUNCE_PCT*100:.0f}%)\nNow WAIT for rejection - re-entry when price rises 2% above dip low.\nDip Low so far: {fmt(bounce_high)}\nDo NOT enter yet.")
                     continue
                 if bounce_done and cur >= bounce_high * (1 + LEG2_CONFIRM_PCT):
                     new_entry = cur; new_sl = round(bounce_high * 0.98, 8); new_tp1 = tp2; new_tp2 = runner; new_runner = round(sig.get("high_7d", tp2), 8)
@@ -638,6 +661,9 @@ def run_once():
         if sym in active:
             print(f"{sym} SKIP - Already active")
             continue
+        # FIX 4: 24H COOLDOWN AFTER TP2/RUNNER
+        if is_in_cooldown(sym):
+            continue
         price_exec = m["price"]; vol_local = m["vol"]; change_24h = m.get("change_24h", 0.0)
         g = global_data.get(sym, {})
         cap_now = g.get("cap_now", 0); global_price = g.get("global_price", price_exec); global_vol = g.get("global_vol", vol_local)
@@ -647,7 +673,6 @@ def run_once():
         spark = g.get("spark_7d", [])
         if not spark:
             print(f"{sym} SKIP - No 7d sparkline"); continue
-        # FIX 1: MEXC vs Gecko check - ENFORCED
         if global_price > 0:
             mexc_diff = abs(price_exec - global_price) / global_price * 100
             if mexc_diff > MEXC_VS_GECKO_MAX_DIFF:
@@ -697,11 +722,9 @@ def run_once():
         print(f"{sym} Spike: {days_ago}d ago (+{spike_pct:.0f}%) | Shed ratio: {shed_ratio*100:.0f}% | MEXC 24h: {change_24h:+.2f}%")
         if days_ago < 2:
             print(f"{sym} SKIP - Spike {days_ago}d ago - TOO EARLY"); continue
-        # FIX 2: SHED DONE GUARD - 90%+ shed now goes to LONG, not SKIP to nothing
         if shed < expected_shed and shed_ratio < SHED_DONE_BLOCK:
             side = "SHORT"; reason = f"{group} pumped +{pumped:.1f}% hit +{pump_thresh}%, shed only -{shed:.1f}%, expected -{expected_shed}% - SHORT now | Spike was {days_ago}d ago | Monthly Pump +{monthly_pump:.1f}% Shed {monthly_shed:.1f}% Weekly {weekly_state}"
         else:
-            # Either shed >= expected, OR shed is 90%+ done (almost done) -> LONG bounce
             if shed_ratio >= SHED_DONE_BLOCK and shed < expected_shed:
                 print(f"{sym} SHED DONE GUARD - {shed_ratio*100:.0f}% done - treating as LONG (was SKIP before patch)")
             if net <= 0:
