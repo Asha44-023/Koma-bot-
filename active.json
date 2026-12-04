@@ -56,22 +56,26 @@
     "pump_3d": 1.9111798385719418,
     "pump_block": 80.0,
     "pump_midpoint": 1.0613235398080794,
-    "sl": 0.62955,
+    "sl": 0.6995,
     "tp1": 0.74085,
     "tp2": 0.76924286,
     "runner": 1.44015866,
     "reason": "Small pumped +193.4%, shed -51.7% DONE, net +41.7% - LONG bounce now | Spike was 3d ago | Monthly Pump +176.5% Shed -48.2% Weekly HL = HL, expect HH | MEXC 24h -0.11% cooled",
-    "time": "2026-12-04T19:00:22.271492+03:00",
+    "time": "2026-12-04T21:00:25.955586+03:00",
     "warned_5d": false,
     "days_since_spike": 3,
     "spike_pct": 50.76668257765091,
-    "leg": 1,
+    "leg": 2,
     "leg2_active": false,
     "tp1_only": false,
     "monthly_pump": 176.4537264537265,
     "monthly_shed": -48.19286031699008,
     "weekly_state": "HL",
-    "mw_source": "MEXC-PERPS"
+    "mw_source": "MEXC-PERPS",
+    "tp1_hit_price": 0.7459,
+    "bounce_target": 0.656392,
+    "bounce_high": 0.7459,
+    "bounce_done": false
   },
   "MEME": {
     "sym": "MEME",
@@ -109,7 +113,7 @@
     "mw_source": "MEXC-PERPS",
     "tp1_hit_price": 0.0003914,
     "bounce_target": 0.00034443,
-    "bounce_high": 0.000386,
+    "bounce_high": 0.000376,
     "bounce_done": false
   }
 }
