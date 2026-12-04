@@ -4,14 +4,16 @@
 # FIX 2: SHED DONE GUARD 90%+ -> goes to LONG watch, not SKIP to nothing
 # FIX 3: SHORT SL 10% -> 7% (entry * 1.07) - LONG SL stays 10%
 # FIX 4: 24H COOLDOWN AFTER TP2/RUNNER - stops flip signal like BULLA SHORT after LONG TP2
+# FIX 5: 2D -> 3D - 7 is odd, 3 is half-week (3+1+3), 2d cut week wrong. PUMP BLOCK 10% -> 25% for 3d
 # MONTHLY/WEEKLY: MEXC Perps -> Bybit Perps -> Bitget Perps -> OKX Perps -> CoinGecko
 # BINANCE REMOVED - NOT USED ANYWHERE
 # ENTRY / SL / TP / VOL / 24H = MEXC ONLY. Other exchanges ONLY for Monthly High/Low + Weekly Low.
 # MEXC PERPS KLINE: /kline/EVAA_USDT?interval=Month1 - Columnar: {"time":[], "open":[], "high":[], "low":[], "close":[]}
 # MONTHLY: Pump >100% + Shed -30% to -60% = TAKE. WEEKLY: Last Low > Prev Low = HL = TAKE, Last Low < Prev Low = LL = WAIT.
-# PUMP 2D BLOCK = 10% | MEXC 24H BLOCK = 30% | SHED COOLING = 10% | TRACKER = tracker.json
+# PUMP 3D BLOCK = 25% | MEXC 24H BLOCK = 30% | SHED COOLING = 10% | TRACKER = tracker.json
 # MONTHLY CHECK IS AFTER 7D PUMPED FILTER - only calls kline for coins that already pumped
 # TP UPDATE V900.3 - SAME NAME: TPs from next consolidation / liquidity area (MEXC 4h), fallback to old 30%/60% math if none found
+# TRADES 7 DAYS A WEEK - NO WEEKEND BLOCK - TRASH FILTERED BY VOL / MONTHLY / PUMP 3D
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -31,7 +33,7 @@ WARNING_DAY = 5
 MAX_SIGNALS_PER_SCAN = 4
 GROUP_RANK = {"Big": 3, "Mid": 2, "Small": 1}
 
-PUMP_BLOCK_PCT = 10.0
+PUMP_BLOCK_PCT = 25.0
 SHED_DONE_BLOCK = 0.90
 MAX_SPIKES_7D = 2
 FRESH_SPIKE_48H_PCT = 90.0
@@ -340,12 +342,11 @@ def get_tps_range(side, high, low, ret2, entry, sym=""):
             print(f"{sym} LIQUIDITY TP FAILED, using old math: {e}")
     return tp1_old, tp2_old, runner_old, sl
 
-def get_low_2d(spark):
+def get_low_3d(spark):
     if not spark: return 0
-    if len(spark) >= 48: window = spark[-48:]
-    else:
-        cut = max(1, int(len(spark) * 2 / 7))
-        window = spark[-cut:]
+    # 3d = 3/7 of the 7d spark = half-week, fits 7-day odd cycle (3+1+3)
+    cut = max(1, int(len(spark) * 3 / 7))
+    window = spark[-cut:]
     return min(window)
 
 def is_tp1_only(group, shed, expected_shed, days_ago):
@@ -678,10 +679,10 @@ def run_once():
             if mexc_diff > MEXC_VS_GECKO_MAX_DIFF:
                 print(f"{sym} SKIP - MEXC vs GECKO DIFF - {mexc_diff:.1f}% > {MEXC_VS_GECKO_MAX_DIFF:.0f}% (MEXC {fmt(price_exec)} vs Gecko {fmt(global_price)}) - prices disagree, do not trust pumped/shed")
                 continue
-        low_7d = min(spark); high_7d = max(spark); low_2d = get_low_2d(spark)
-        pump_2d = (global_price - low_2d) / low_2d * 100 if low_2d > 0 else 0
-        pump_midpoint = (low_2d + high_7d) / 2 if low_2d > 0 else 0
-        pump_dead = global_price < low_2d
+        low_7d = min(spark); high_7d = max(spark); low_3d = get_low_3d(spark)
+        pump_3d = (global_price - low_3d) / low_3d * 100 if low_3d > 0 else 0
+        pump_midpoint = (low_3d + high_7d) / 2 if low_3d > 0 else 0
+        pump_dead = global_price < low_3d
         if pump_dead: pump_state = "DEAD"
         elif global_price < pump_midpoint: pump_state = "WEAKENING"
         else: pump_state = "ALIVE"
@@ -690,7 +691,7 @@ def run_once():
         pumped = (high_7d - low_7d) / low_7d * 100 if low_7d > 0 else 0
         shed = (high_7d - global_price) / high_7d * 100 if high_7d > 0 else 0
         net = (global_price - low_7d) / low_7d * 100 if low_7d > 0 else 0
-        print(f"{sym} | {group} CapLow ${cap_at_low/1e6:.1f}M | Pumped7d +{pumped:.1f}% | Shed7d -{shed:.1f}% | Net +{net:.1f}% | Pump2d +{pump_2d:.1f}% | MEXC 24h {change_24h:+.2f}%")
+        print(f"{sym} | {group} CapLow ${cap_at_low/1e6:.1f}M | Pumped7d +{pumped:.1f}% | Shed7d -{shed:.1f}% | Net +{net:.1f}% | Pump3d +{pump_3d:.1f}% | MEXC 24h {change_24h:+.2f}%")
         if max(global_vol, vol_local) < MIN_VOLUME:
             print(f"{sym} SKIP - Vol ${max(global_vol, vol_local):,.0f} < $5M"); continue
         if abs(change_24h) > MEXC_24H_BLOCK:
@@ -732,8 +733,8 @@ def run_once():
             if abs(change_24h) > SHED_COOLING_MAX:
                 print(f"{sym} SKIP LONG - SHED COOLING - MEXC 24h {change_24h:+.2f}%"); continue
             side = "LONG"; reason = f"{group} pumped +{pumped:.1f}%, shed -{shed:.1f}% DONE, net +{net:.1f}% - LONG bounce now | Spike was {days_ago}d ago | Monthly Pump +{monthly_pump:.1f}% Shed {monthly_shed:.1f}% Weekly {weekly_state} = HL, expect HH | MEXC 24h {change_24h:+.2f}% cooled"
-        if pump_2d > PUMP_BLOCK_PCT:
-            print(f"{sym} SKIP V900.3 - PUMP BLOCK - Pump2d +{pump_2d:.1f}% > +{PUMP_BLOCK_PCT:.0f}% (Low2d {fmt(low_2d)} -> Live {fmt(global_price)})")
+        if pump_3d > PUMP_BLOCK_PCT:
+            print(f"{sym} SKIP V900.3 - PUMP BLOCK - Pump3d +{pump_3d:.1f}% > +{PUMP_BLOCK_PCT:.0f}% (Low3d {fmt(low_3d)} -> Live {fmt(global_price)})")
             continue
         if side == "SHORT" and global_price >= high_7d:
             print(f"{sym} SKIP - Price still >= High"); continue
@@ -751,7 +752,7 @@ def run_once():
         emoji = "🔴" if side == "SHORT" else "🟢"
         tp1_only = is_tp1_only(group, shed, expected_shed, days_ago)
         print(f"{sym} TP1-ONLY: {tp1_only} | RANGE: High {fmt(high_7d)} Low {fmt(low_7d)} -> TP1 {fmt(tp1)} TP2 {fmt(tp2)} Runner {fmt(runner)} SL {fmt(sl)}")
-        candidates.append({"sym": sym, "side": side, "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "pumped": pumped, "shed": shed, "net": net, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "low_2d": low_2d, "pump_2d": pump_2d, "pump_midpoint": pump_midpoint, "pump_state": pump_state, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": reason, "emoji": emoji, "vol": max(global_vol, vol_local), "days_ago": days_ago, "spike_pct": spike_pct, "expected_shed": expected_shed, "ret2": ret2, "tp1_only": tp1_only, "monthly_pump": monthly_pump, "monthly_shed": monthly_shed, "weekly_state": weekly_state, "weekly_lows": weekly_lows, "mw_source": mw_source})
+        candidates.append({"sym": sym, "side": side, "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "pumped": pumped, "shed": shed, "net": net, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "low_3d": low_3d, "pump_3d": pump_3d, "pump_midpoint": pump_midpoint, "pump_state": pump_state, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": reason, "emoji": emoji, "vol": max(global_vol, vol_local), "days_ago": days_ago, "spike_pct": spike_pct, "expected_shed": expected_shed, "ret2": ret2, "tp1_only": tp1_only, "monthly_pump": monthly_pump, "monthly_shed": monthly_shed, "weekly_state": weekly_state, "weekly_lows": weekly_lows, "mw_source": mw_source})
     if candidates:
         candidates.sort(key=lambda x: (GROUP_RANK.get(x["group"], 0), x["net"], x["vol"]), reverse=True)
         top_signals = candidates[:MAX_SIGNALS_PER_SCAN]
@@ -759,11 +760,11 @@ def run_once():
             print(f"SKIPPED - {c['sym']} {c['group']} Net +{c['net']:.1f}% - weaker than Top 4")
         for best in top_signals:
             sym = best["sym"]
-            signal = {"sym": sym, "side": best["side"], "price": best["price"], "entry_high": best["entry_high"], "entry_low": best["entry_low"], "valid_until": best["valid_until"].isoformat(), "pumped": best["pumped"], "shed": best["shed"], "net": best["net"], "cap_at_low": best["cap_at_low"], "group": best["group"], "low_7d": best["low_7d"], "high_7d": best["high_7d"], "low_2d": best["low_2d"], "pump_2d": best["pump_2d"], "pump_midpoint": best["pump_midpoint"], "sl": best["sl"], "tp1": best["tp1"], "tp2": best["tp2"], "runner": best["runner"], "reason": best["reason"], "time": now.isoformat(), "warned_5d": False, "days_since_spike": best["days_ago"], "spike_pct": best["spike_pct"], "leg": 1, "leg2_active": False, "tp1_only": best["tp1_only"], "monthly_pump": best["monthly_pump"], "monthly_shed": best["monthly_shed"], "weekly_state": best["weekly_state"], "mw_source": best["mw_source"]}
+            signal = {"sym": sym, "side": best["side"], "price": best["price"], "entry_high": best["entry_high"], "entry_low": best["entry_low"], "valid_until": best["valid_until"].isoformat(), "pumped": best["pumped"], "shed": best["shed"], "net": best["net"], "cap_at_low": best["cap_at_low"], "group": best["group"], "low_7d": best["low_7d"], "high_7d": best["high_7d"], "low_3d": best["low_3d"], "pump_3d": best["pump_3d"], "pump_midpoint": best["pump_midpoint"], "sl": best["sl"], "tp1": best["tp1"], "tp2": best["tp2"], "runner": best["runner"], "reason": best["reason"], "time": now.isoformat(), "warned_5d": False, "days_since_spike": best["days_ago"], "spike_pct": best["spike_pct"], "leg": 1, "leg2_active": False, "tp1_only": best["tp1_only"], "monthly_pump": best["monthly_pump"], "monthly_shed": best["monthly_shed"], "weekly_state": best["weekly_state"], "mw_source": best["mw_source"]}
             active[sym] = signal
             exp_days = EXPECTED_DAYS.get(best["group"], "3-5 days")
             mode_line = "🔒 TP1 ONLY - Fresh Pump, Close at TP1, NO Leg 2" if best["tp1_only"] else "🔁 TP1 + LEG 2 to TP2"
-            msg = (f"{best['emoji']} <b>V900.3 PERP {best['side']} {sym}</b> - {best['group']} - BEST SIGNAL\nMode: {mode_line}\nExpected to TP2: {exp_days}\nCap at Low: ${best['cap_at_low']/1e6:.1f}M (Now ${best['cap_now']/1e6:.1f}M)\nMonthly [{best['mw_source']}]: Pump +{best['monthly_pump']:.1f}% | Shed {best['monthly_shed']:.1f}%\nWeekly: {best['weekly_state']} Lows {best['weekly_lows']} - Anticipate {'HH' if best['weekly_state']=='HL' else 'LH'} next\nPumped 7d: +{best['pumped']:.1f}%\nShed so far: -{best['shed']:.1f}% (Expected -{best['expected_shed']}%)\nNet: +{best['net']:.1f}%\nLow 7d: {fmt(best['low_7d'])} | High 7d: {fmt(best['high_7d'])} | Range: {fmt(best['high_7d']-best['low_7d'])}\nLow 2d: {fmt(best['low_2d'])} | Pump 2d: +{best['pump_2d']:.1f}% (Block >{PUMP_BLOCK_PCT:.0f}%) | Pump Mid: {fmt(best['pump_midpoint'])} | State: {best['pump_state']}\nGlobal Vol: ${best['vol']:,.0f}\n{best['reason']}\n\n🎯 <b>ENTER AT: {fmt(best['price'])}</b>\nEntry Zone: {fmt(best['entry_low'])} - {fmt(best['entry_high'])}\nValid Until: {best['valid_until'].strftime('%H:%M')} EAT (+1h) - If price is outside zone when you see this, SKIP, do not chase\nSL: {fmt(best['sl'])}\nTP1: {fmt(best['tp1'])} - TAKE PROFIT{' - CLOSE ALL if TP1 ONLY' if best['tp1_only'] else ', then SELL HALF + SL to Entry, then wait for Leg 2'}\nTP2: {fmt(best['tp2'])} - {'SKIPPED - TP1 ONLY MODE' if best['tp1_only'] else 'Via Leg 2 re-entry after bounce/dip'}\nRunner: {fmt(best['runner'])}")
+            msg = (f"{best['emoji']} <b>V900.3 PERP {best['side']} {sym}</b> - {best['group']} - BEST SIGNAL\nMode: {mode_line}\nExpected to TP2: {exp_days}\nCap at Low: ${best['cap_at_low']/1e6:.1f}M (Now ${best['cap_now']/1e6:.1f}M)\nMonthly [{best['mw_source']}]: Pump +{best['monthly_pump']:.1f}% | Shed {best['monthly_shed']:.1f}%\nWeekly: {best['weekly_state']} Lows {best['weekly_lows']} - Anticipate {'HH' if best['weekly_state']=='HL' else 'LH'} next\nPumped 7d: +{best['pumped']:.1f}%\nShed so far: -{best['shed']:.1f}% (Expected -{best['expected_shed']}%)\nNet: +{best['net']:.1f}%\nLow 7d: {fmt(best['low_7d'])} | High 7d: {fmt(best['high_7d'])} | Range: {fmt(best['high_7d']-best['low_7d'])}\nLow 3d: {fmt(best['low_3d'])} | Pump 3d: +{best['pump_3d']:.1f}% (Block >{PUMP_BLOCK_PCT:.0f}%) | Pump Mid: {fmt(best['pump_midpoint'])} | State: {best['pump_state']}\nGlobal Vol: ${best['vol']:,.0f}\n{best['reason']}\n\n🎯 <b>ENTER AT: {fmt(best['price'])}</b>\nEntry Zone: {fmt(best['entry_low'])} - {fmt(best['entry_high'])}\nValid Until: {best['valid_until'].strftime('%H:%M')} EAT (+1h) - If price is outside zone when you see this, SKIP, do not chase\nSL: {fmt(best['sl'])}\nTP1: {fmt(best['tp1'])} - TAKE PROFIT{' - CLOSE ALL if TP1 ONLY' if best['tp1_only'] else ', then SELL HALF + SL to Entry, then wait for Leg 2'}\nTP2: {fmt(best['tp2'])} - {'SKIPPED - TP1 ONLY MODE' if best['tp1_only'] else 'Via Leg 2 re-entry after bounce/dip'}\nRunner: {fmt(best['runner'])}")
             send_telegram(msg)
             print(f"{sym} {best['side']} - BEST SIGNAL SENT - TP1_ONLY={best['tp1_only']}")
     save_json(ACTIVE_FILE, active)
