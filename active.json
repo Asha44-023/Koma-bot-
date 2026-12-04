@@ -35,8 +35,8 @@
     "mw_source": "MEXC-PERPS",
     "tp1_hit_price": 0.01915,
     "bounce_target": 0.021448,
-    "bounce_high": 0.021423,
-    "bounce_done": false
+    "bounce_high": 0.022186,
+    "bounce_done": true
   },
   "RIVER": {
     "sym": "RIVER",
