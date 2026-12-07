@@ -250,5 +250,23 @@
     "tp2": 1.44015866,
     "runner": 1.44015866,
     "sl": 0.47628
+  },
+  {
+    "sym": "BTW",
+    "side": "SHORT",
+    "group": "Mid",
+    "entry": 2.6107,
+    "exit_price": 2.3336,
+    "hit": "TP2 HIT WITHOUT LEG 2 - LEG 2 SKIPPED",
+    "pumped": 118.6441796124478,
+    "shed": 19.381286971840918,
+    "time_in": "2026-12-07T05:00:30.192974+03:00",
+    "time_out": "2026-12-07T09:00:27.691789+03:00",
+    "days_taken": 0.17,
+    "expected_days": "2-4 days",
+    "tp1": 2.46343,
+    "tp2": 2.342175,
+    "runner": 1.4806988,
+    "sl": 2.6107
   }
 ]
