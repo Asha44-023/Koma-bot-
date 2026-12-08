@@ -286,5 +286,23 @@
     "tp2": 0.00289014,
     "runner": 0.00289014,
     "sl": 0.02290002
+  },
+  {
+    "sym": "RIVER",
+    "side": "LONG",
+    "group": "Small",
+    "entry": 0.5696,
+    "exit_price": 0.6735,
+    "hit": "TP2 HIT WITHOUT LEG 2 - LEG 2 SKIPPED",
+    "pumped": 160.4080923541461,
+    "shed": 52.71003471386302,
+    "time_in": "2026-12-08T13:00:29.926588+03:00",
+    "time_out": "2026-12-08T14:00:31.265270+03:00",
+    "days_taken": 0.04,
+    "expected_days": "3-5 days",
+    "tp1": 0.615168,
+    "tp2": 0.660736,
+    "runner": 0.712,
+    "sl": 0.5696
   }
 ]
