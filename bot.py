@@ -1,7 +1,8 @@
-# V900.7 LEVELS ONLY - ON V900.3 BASE - KEEP V900.3 - DO NOT RENAME
-# CHANGE 1: MAX_SIGNALS 4 -> 3, sorted by MOST VOLATILE
-# CHANGE 2: LEVELS ONLY - Find Support/Resistance, predict direction. No pumped, no shed, no volume, no percentages.
-# CHANGE 3: TPs FROM MONTHLY WALLS - kept from V900.3 PATCH A
+# V900.3 FINAL - PERPS ONLY - BINANCE OUT - MULTI-EXCHANGE MONTHLY/WEEKLY
+# V900.3 PATCHED - KEEP V900.3 - DO NOT RENAME
+# PATCH D: MONTHLY ONLY - NO JUNK - Only Monthly Support / Resistance. Daily + Weekly deleted from prediction.
+# PATCH E: MAX 3 ACTIVE - If 3 already open, send 0 new. Never 9 signals.
+# PATCH A-C KEPT: TPs FROM MONTHLY WALLS, SIMPLE TELEGRAM, SL 7%
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -18,12 +19,9 @@ TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_BOT_CHAT
 MIN_VOLUME = 5000000
 MAX_ACTIVE_DAYS = 7
 WARNING_DAY = 5
-MAX_SIGNALS_PER_SCAN = 3  # <-- CHANGED: was 4, now 3 most volatile only
+MAX_SIGNALS_PER_SCAN = 3
+MAX_ACTIVE = 3  # PATCH E
 GROUP_RANK = {"Big": 3, "Mid": 2, "Small": 1}
-
-# --- OLD FILTERS REMOVED ---
-# PUMP_BLOCK, SHED_DONE, FRESH_SPIKE, MONTHLY_PUMP_MIN, MONTHLY_SHED_MIN/MAX - all deleted
-# No pumped %, no shed %, no spike guards
 
 EXPECTED_DAYS = {"Small": "3-5 days", "Mid": "2-4 days", "Big": "1-3 days"}
 LEG2_BOUNCE_PCT = 0.12
@@ -86,50 +84,27 @@ def is_in_cooldown(sym):
                 pass
     return False
 
-# --- V900.7: LEVELS ONLY PREDICTION - REPLACES OLD BRAIN ---
-def predict_from_levels(price, monthly_high, monthly_low, weekly_high, weekly_low, daily_high, daily_low):
-    # No percentages, no volume. Just: is price at / broke a level?
-    tol = 0.02  # 2% = touching a level
+# --- PATCH D: MONTHLY ONLY ---
+def predict_from_levels(price, monthly_high, monthly_low):
+    tol = 0.02
     def near(level):
         if level <= 0: return False
         return abs(price - level) / level < tol
-
-    # At Support -> UP
     if near(monthly_low):
         return {"side": "LONG", "level": monthly_low, "level_name": "Monthly Support", "target": monthly_high, "target_name": "Monthly Resistance"}
-    if near(weekly_low):
-        return {"side": "LONG", "level": weekly_low, "level_name": "Weekly Support", "target": weekly_high, "target_name": "Weekly Resistance"}
-    if near(daily_low):
-        return {"side": "LONG", "level": daily_low, "level_name": "Daily Support", "target": daily_high, "target_name": "Daily Resistance"}
-    # At Resistance -> DOWN
     if near(monthly_high):
         return {"side": "SHORT", "level": monthly_high, "level_name": "Monthly Resistance", "target": monthly_low, "target_name": "Monthly Support"}
-    if near(weekly_high):
-        return {"side": "SHORT", "level": weekly_high, "level_name": "Weekly Resistance", "target": weekly_low, "target_name": "Weekly Support"}
-    if near(daily_high):
-        return {"side": "SHORT", "level": daily_high, "level_name": "Daily Resistance", "target": daily_low, "target_name": "Daily Support"}
-    # Broke Support -> DOWN to next support
-    if price < weekly_low and price > monthly_low:
-        return {"side": "SHORT", "level": weekly_low, "level_name": "Broke Weekly Support", "target": monthly_low, "target_name": "Monthly Support"}
     if price < monthly_low:
         return {"side": "SHORT", "level": monthly_low, "level_name": "Broke Monthly Support", "target": monthly_low, "target_name": "Next Support"}
-    # Broke Resistance -> UP to next resistance
-    if price > weekly_high and price < monthly_high:
-        return {"side": "LONG", "level": weekly_high, "level_name": "Broke Weekly Resistance", "target": monthly_high, "target_name": "Monthly Resistance"}
     if price > monthly_high:
         return {"side": "LONG", "level": monthly_high, "level_name": "Broke Monthly Resistance", "target": monthly_high, "target_name": "Next Resistance"}
     return {"side": "NO_TRADE", "level": 0, "level_name": "", "target": 0, "target_name": ""}
 
-# Keep old name for compatibility with rest of file
 def predict_from_sr(entry_price, monthly_high, monthly_low, weekly_lows, weekly_highs, high_7d, low_7d):
-    w_low = min(weekly_lows) if weekly_lows else 0
-    w_high = max(weekly_highs) if weekly_highs else 0
-    # Daily approx from 7d - will be refined in run_once, use weekly/monthly for now
-    r = predict_from_levels(entry_price, monthly_high, monthly_low, w_high, w_low, high_7d, low_7d)
-    # Keep fields old code expects
+    r = predict_from_levels(entry_price, monthly_high, monthly_low)
     r["score"] = 80 if r["side"] != "NO_TRADE" else 0
     r["confidence_pct"] = 80 if r["side"] != "NO_TRADE" else 50
-    r["reasons"] = [f"{r['level_name']} -> {r['target_name']}"] if r["side"] != "NO_TRADE" else ["Middle - no level"]
+    r["reasons"] = [f"{r['level_name']} -> {r['target_name']}"] if r["side"] != "NO_TRADE" else ["Middle - no Monthly level"]
     r["pos_in_month_pct"] = 50
     r["nearest_sup_pct"] = 0
     r["nearest_res_pct"] = 0
@@ -259,7 +234,6 @@ def get_monthly_weekly(sym, gecko_id, current_price):
                     weekly_highs = [max(ch) for ch in chunks[-3:] if ch]
     if monthly_low == 0:
         return {"monthly_low": 0, "monthly_high": 0, "weekly_lows": [], "weekly_highs": [], "daily_low": 0, "daily_high": 0, "source": "NONE", "has_data": False}
-    # Volatility for sorting Top 3 - only used to rank, not to filter
     vol_score = (monthly_high - monthly_low) / monthly_low if monthly_low > 0 else 0
     return {"monthly_low": monthly_low, "monthly_high": monthly_high, "weekly_lows": weekly_lows, "weekly_highs": weekly_highs, "daily_low": daily_low, "daily_high": daily_high, "source": source, "has_data": True, "vol_score": vol_score}
 
@@ -286,7 +260,6 @@ def get_group(cap_at_low):
     else: return "Big", 60.0, 20.0, 0.53
 
 def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_high=0, monthly_low=0, weekly_highs=[], weekly_lows=[]):
-    # TPs FROM MONTHLY WALLS - kept from V900.3
     if monthly_high <= 0 or monthly_low <= 0:
         tp1_pct, tp2_pct, runner_pct, sl_pct = FIXED_TPS.get(group, (6.0, 12.0, 18.0, 7.0))
         if side == "SHORT":
@@ -310,7 +283,7 @@ def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_h
         sl = entry * 1.07
         if (entry - tp2) / entry * 100 < 3:
             tp2 = low
-    print(f"{sym} V900.7 MONTHLY TP - {group} {side} Entry {fmt(entry)} TP1 {fmt(tp1)} TP2 {fmt(tp2)} Runner {fmt(runner)} SL {fmt(sl)}")
+    print(f"{sym} V900.3 MONTHLY TP - {group} {side} Entry {fmt(entry)} TP1 {fmt(tp1)} TP2 {fmt(tp2)} Runner {fmt(runner)} SL {fmt(sl)}")
     return tp1, tp2, runner, sl
 
 def get_low_3d(spark):
@@ -408,7 +381,6 @@ def analyze_sl(sig, cur, days):
     return cause, next_sig, p_pump_again, p_dump, p_chop
 
 def check_active_tps(active, mexc, global_data):
-    # KEPT EXACTLY FROM V900.3 - no change
     history = load_json(HISTORY_FILE, [])
     if not isinstance(history, list): history = []
     now = datetime.now(TZ)
@@ -555,6 +527,13 @@ def run_once():
     mexc = get_mexc_perps()
     print(f"MEXC perps: {len(mexc)} | Global: {len(global_data)}")
     active = check_active_tps(active, mexc, global_data)
+    # PATCH E: MAX 3 ACTIVE
+    if len(active) >= MAX_ACTIVE:
+        print(f"Already {len(active)} active - SKIP new signals")
+        save_json(ACTIVE_FILE, active)
+        return
+    slots_left = MAX_ACTIVE - len(active)
+    print(f"Slots left: {slots_left}")
     candidates = []
     for sym, m in mexc.items():
         if sym in active:
@@ -573,28 +552,21 @@ def run_once():
             print(f"{sym} SKIP - No 7d sparkline"); continue
         if max(global_vol, vol_local) < MIN_VOLUME:
             print(f"{sym} SKIP - Vol < $5M"); continue
-
-        # --- V900.7 LEVELS ONLY: No pumped/shed/spike filters here ---
         mw = get_monthly_weekly(sym, gecko_id, price_exec)
         if not mw.get("has_data"):
-            print(f"{sym} SKIP - No Monthly/Weekly data"); continue
+            print(f"{sym} SKIP - No Monthly data"); continue
         monthly_low = mw["monthly_low"]; monthly_high = mw["monthly_high"]
         weekly_lows = mw["weekly_lows"]; weekly_highs = mw["weekly_highs"]
-        daily_low = mw["daily_low"]; daily_high = mw["daily_high"]
-        vol_score = mw.get("vol_score", 0)  # For Top 3 sorting only, not a filter
-
+        vol_score = mw.get("vol_score", 0)
         low_7d = min(spark); high_7d = max(spark)
         cap_at_low = cap_now * (low_7d / global_price) if global_price > 0 else cap_now
         group, _, expected_shed, ret2 = get_group(cap_at_low)
-
-        # PREDICT FROM LEVELS ONLY
-        pred = predict_from_levels(price_exec, monthly_high, monthly_low, max(weekly_highs) if weekly_highs else 0, min(weekly_lows) if weekly_lows else 0, daily_high, daily_low)
+        pred = predict_from_levels(price_exec, monthly_high, monthly_low)
         if pred["side"] == "NO_TRADE":
-            print(f"{sym} SKIP - Middle, no level")
+            print(f"{sym} SKIP - Not at Monthly level")
             continue
         side = pred["side"]
-        print(f"{sym} LEVELS - {pred['level_name']} {fmt(pred['level'])} -> Predict {side} to {pred['target_name']} {fmt(pred['target'])} | VolScore {vol_score:.2f}")
-
+        print(f"{sym} MONTHLY - {pred['level_name']} {fmt(pred['level'])} -> Predict {side} to {pred['target_name']} {fmt(pred['target'])} | VolScore {vol_score:.2f}")
         entry_price = price_exec; entry_high = round(price_exec * 1.02, 8); entry_low = round(price_exec * 0.98, 8); valid_until = now + timedelta(hours=1)
         tp1, tp2, runner, sl = get_tps_range(side, high_7d, low_7d, ret2, entry_price, sym=sym, group=group, monthly_high=monthly_high, monthly_low=monthly_low, weekly_highs=weekly_highs, weekly_lows=weekly_lows)
         tp1, tp2, runner, sl = round(tp1, 8), round(tp2, 8), round(runner, 8), round(sl, 8)
@@ -603,35 +575,32 @@ def run_once():
         if side == "SHORT" and tp1 >= entry_price:
             print(f"{sym} SKIP - TP1 ALREADY PASSED"); continue
         emoji = "🔴" if side == "SHORT" else "🟢"
-        candidates.append({"sym": sym, "side": side, "mode": "LEVELS", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']}", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"]})
-
+        candidates.append({"sym": sym, "side": side, "mode": "MONTHLY", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']}", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"]})
     if candidates:
-        # --- TOP 3 MOST VOLATILE ONLY ---
         candidates.sort(key=lambda x: x["vol_score"], reverse=True)
-        top_signals = candidates[:MAX_SIGNALS_PER_SCAN]
+        top_signals = candidates[:slots_left]
         for c in candidates[len(top_signals):]:
-            print(f"SKIPPED - {c['sym']} VolScore {c['vol_score']:.2f} - weaker than Top 3")
+            print(f"SKIPPED - {c['sym']} VolScore {c['vol_score']:.2f} - no slot / weaker")
         for best in top_signals:
             sym = best["sym"]
             pred = best["pred"]
             signal = {"sym": sym, "side": best["side"], "price": best["price"], "entry_high": best["entry_high"], "entry_low": best["entry_low"], "valid_until": best["valid_until"].isoformat(), "cap_at_low": best["cap_at_low"], "group": best["group"], "low_7d": best["low_7d"], "high_7d": best["high_7d"], "sl": best["sl"], "tp1": best["tp1"], "tp2": best["tp2"], "runner": best["runner"], "reason": best["reason"], "time": now.isoformat(), "warned_5d": False, "leg": 1, "leg2_active": False, "tp1_only": False, "mw_source": best["mw_source"]}
             active[sym] = signal
-            # SIMPLE TELEGRAM - kept from V900.3 PATCH C
             if best["side"] == "SHORT":
                 why = f"{best['level_name']}, going down."
                 overall = f"Target: {best['target_name']}."
-                label = "LEVELS"
+                label = "MONTHLY"
             else:
                 why = f"{best['level_name']}, going up."
                 overall = f"Target: {best['target_name']}."
-                label = "LEVELS"
+                label = "MONTHLY"
             msg = (f"{best['emoji']} <b>{best['side']} {sym} - {label}</b>\n"
                    f"Entry: {fmt(best['price'])}\n"
                    f"SL: {fmt(best['sl'])}\n"
                    f"TP: {fmt(best['tp2'])}\n"
                    f"\n{why}\n{overall}")
             send_telegram(msg)
-            print(f"{sym} {best['side']} - BEST SIGNAL SENT - LEVELS - VolScore {best['vol_score']:.2f}")
+            print(f"{sym} {best['side']} - SENT - MONTHLY - VolScore {best['vol_score']:.2f}")
     save_json(ACTIVE_FILE, active)
     print(f"Done - Active: {len(active)}")
 
