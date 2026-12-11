@@ -1,8 +1,10 @@
 # V900.3 FINAL - PERPS ONLY - BINANCE OUT - MULTI-EXCHANGE MONTHLY/WEEKLY
 # V900.3 PATCHED - KEEP V900.3 - DO NOT RENAME
-# PATCH D: MONTHLY ONLY - NO JUNK - Only Monthly Support / Resistance. Daily + Weekly deleted from prediction.
-# PATCH E: MAX 3 ACTIVE - If 3 already open, send 0 new. Never 9 signals.
 # PATCH A-C KEPT: TPs FROM MONTHLY WALLS, SIMPLE TELEGRAM, SL 7%
+# PATCH D: MONTHLY ONLY - NO JUNK - Only Monthly Support / Resistance
+# PATCH E: MAX 3 ACTIVE - If 3 already open, send 0 new. Never 9 signals.
+# PATCH F: STABLECOINS BLOCKED - USDC/USDT/DAI etc never signal
+# PATCH G: TP CAPPED AT 50% - No more +372% TP like STRN 0.0705 -> 0.3331
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -20,8 +22,11 @@ MIN_VOLUME = 5000000
 MAX_ACTIVE_DAYS = 7
 WARNING_DAY = 5
 MAX_SIGNALS_PER_SCAN = 3
-MAX_ACTIVE = 3  # PATCH E
+MAX_ACTIVE = 3
 GROUP_RANK = {"Big": 3, "Mid": 2, "Small": 1}
+
+# PATCH F: Stablecoins - never trade these
+STABLECOINS = {"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
 
 EXPECTED_DAYS = {"Small": "3-5 days", "Mid": "2-4 days", "Big": "1-3 days"}
 LEG2_BOUNCE_PCT = 0.12
@@ -84,7 +89,7 @@ def is_in_cooldown(sym):
                 pass
     return False
 
-# --- PATCH D: MONTHLY ONLY ---
+# PATCH D: MONTHLY ONLY
 def predict_from_levels(price, monthly_high, monthly_low):
     tol = 0.02
     def near(level):
@@ -275,6 +280,10 @@ def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_h
         sl = entry * 0.93
         if (tp2 - entry) / entry * 100 < 3:
             tp2 = high
+        # PATCH G: Cap TP at +50% - no more +372%
+        tp2 = min(tp2, entry * 1.50)
+        runner = min(runner, entry * 1.60)
+        tp1 = min(tp1, entry * 1.30)
     else:
         weekly_sup = min([l for l in weekly_lows if l < entry], default=0) if weekly_lows else 0
         tp1 = weekly_sup if weekly_sup > 0 and weekly_sup < entry else low
@@ -283,6 +292,10 @@ def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_h
         sl = entry * 1.07
         if (entry - tp2) / entry * 100 < 3:
             tp2 = low
+        # PATCH G: Cap TP at -50%
+        tp2 = max(tp2, entry * 0.50)
+        runner = max(runner, entry * 0.40)
+        tp1 = max(tp1, entry * 0.70)
     print(f"{sym} V900.3 MONTHLY TP - {group} {side} Entry {fmt(entry)} TP1 {fmt(tp1)} TP2 {fmt(tp2)} Runner {fmt(runner)} SL {fmt(sl)}")
     return tp1, tp2, runner, sl
 
@@ -309,6 +322,8 @@ def get_global_data():
             r = requests.get(f"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page={page}&price_change_percentage=7d&sparkline=true", timeout=20).json()
             for c in r:
                 sym = c.get("symbol","").upper()
+                if sym in STABLECOINS:  # PATCH F
+                    continue
                 if sym not in result:
                     spark = c.get("sparkline_in_7d", {}).get("price", []) or []
                     result[sym] = {"cap_now": c.get("market_cap",0) or 0, "global_price": c.get("current_price",0) or 0, "global_vol": c.get("total_volume",0) or 0, "gecko_id": c.get("id"), "spark_7d": spark}
@@ -328,6 +343,8 @@ def get_mexc_perps():
         if "_USDT" not in sym_raw: continue
         sym = sym_raw.replace("_USDT","")
         if sym in ["BTC","ETH","BNB","SOL","XRP","DOGE"]: continue
+        if sym in STABLECOINS:  # PATCH F - USDC etc blocked
+            continue
         if sym in SKIP_EXACT: continue
         if any(sym.endswith(s) for s in SKIP_SUFFIX): continue
         if "STOCK" in sym: continue
@@ -527,7 +544,6 @@ def run_once():
     mexc = get_mexc_perps()
     print(f"MEXC perps: {len(mexc)} | Global: {len(global_data)}")
     active = check_active_tps(active, mexc, global_data)
-    # PATCH E: MAX 3 ACTIVE
     if len(active) >= MAX_ACTIVE:
         print(f"Already {len(active)} active - SKIP new signals")
         save_json(ACTIVE_FILE, active)
