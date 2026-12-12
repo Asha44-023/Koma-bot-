@@ -1,10 +1,11 @@
 # V900.3 FINAL - PERPS ONLY - BINANCE OUT - MULTI-EXCHANGE MONTHLY/WEEKLY
 # V900.3 PATCHED - KEEP V900.3 - DO NOT RENAME
 # PATCH A-C KEPT: TPs FROM MONTHLY WALLS, SIMPLE TELEGRAM, SL 7%
-# PATCH D: MONTHLY ONLY - NO JUNK - Only Monthly Support / Resistance
-# PATCH E: MAX 3 ACTIVE - If 3 already open, send 0 new. Never 9 signals.
+# PATCH D: MONTHLY ONLY - Only Monthly Support / Resistance
+# PATCH E: MAX 3 ACTIVE - If 3 already open, send 0 new
 # PATCH F: STABLECOINS BLOCKED - USDC/USDT/DAI etc never signal
-# PATCH G: TP CAPPED AT 50% - No more +372% TP like STRN 0.0705 -> 0.3331
+# PATCH G: TP CAPPED AT 50% - No more +372% TP
+# PATCH H: SL COOLDOWN - After SL, block re-entry for 24h. No instant KITE re-entry.
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -25,7 +26,6 @@ MAX_SIGNALS_PER_SCAN = 3
 MAX_ACTIVE = 3
 GROUP_RANK = {"Big": 3, "Mid": 2, "Small": 1}
 
-# PATCH F: Stablecoins - never trade these
 STABLECOINS = {"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
 
 EXPECTED_DAYS = {"Small": "3-5 days", "Mid": "2-4 days", "Big": "1-3 days"}
@@ -76,7 +76,8 @@ def is_in_cooldown(sym):
         if rec.get("sym") != sym:
             continue
         hit = str(rec.get("hit", ""))
-        if "TP2" in hit or "RUNNER" in hit:
+        # PATCH H: Also block after SL - was only TP2/RUNNER before
+        if "TP2" in hit or "RUNNER" in hit or "SL" in hit:
             try:
                 t_out = datetime.fromisoformat(str(rec.get("time_out","")).replace("Z","+00:00"))
                 if t_out.tzinfo is None:
@@ -89,7 +90,6 @@ def is_in_cooldown(sym):
                 pass
     return False
 
-# PATCH D: MONTHLY ONLY
 def predict_from_levels(price, monthly_high, monthly_low):
     tol = 0.02
     def near(level):
@@ -280,7 +280,6 @@ def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_h
         sl = entry * 0.93
         if (tp2 - entry) / entry * 100 < 3:
             tp2 = high
-        # PATCH G: Cap TP at +50% - no more +372%
         tp2 = min(tp2, entry * 1.50)
         runner = min(runner, entry * 1.60)
         tp1 = min(tp1, entry * 1.30)
@@ -292,7 +291,6 @@ def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_h
         sl = entry * 1.07
         if (entry - tp2) / entry * 100 < 3:
             tp2 = low
-        # PATCH G: Cap TP at -50%
         tp2 = max(tp2, entry * 0.50)
         runner = max(runner, entry * 0.40)
         tp1 = max(tp1, entry * 0.70)
@@ -322,7 +320,7 @@ def get_global_data():
             r = requests.get(f"https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=250&page={page}&price_change_percentage=7d&sparkline=true", timeout=20).json()
             for c in r:
                 sym = c.get("symbol","").upper()
-                if sym in STABLECOINS:  # PATCH F
+                if sym in STABLECOINS:
                     continue
                 if sym not in result:
                     spark = c.get("sparkline_in_7d", {}).get("price", []) or []
@@ -343,7 +341,7 @@ def get_mexc_perps():
         if "_USDT" not in sym_raw: continue
         sym = sym_raw.replace("_USDT","")
         if sym in ["BTC","ETH","BNB","SOL","XRP","DOGE"]: continue
-        if sym in STABLECOINS:  # PATCH F - USDC etc blocked
+        if sym in STABLECOINS:
             continue
         if sym in SKIP_EXACT: continue
         if any(sym.endswith(s) for s in SKIP_SUFFIX): continue
