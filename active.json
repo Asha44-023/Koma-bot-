@@ -21,5 +21,28 @@
     "leg2_active": false,
     "tp1_only": false,
     "mw_source": "MEXC-PERPS"
+  },
+  "WLFI": {
+    "sym": "WLFI",
+    "side": "LONG",
+    "price": 0.00634,
+    "entry_high": 0.0064668,
+    "entry_low": 0.0062132,
+    "valid_until": "2026-12-12T23:00:23.936690+03:00",
+    "cap_at_low": 170656147.76812717,
+    "group": "Small",
+    "low_7d": 0.006398062448056338,
+    "high_7d": 0.007826962954999914,
+    "sl": 0.0058962,
+    "tp1": 0.008242,
+    "tp2": 0.00951,
+    "runner": 0.010144,
+    "reason": "Monthly Support -> Monthly Resistance",
+    "time": "2026-12-12T22:00:23.936690+03:00",
+    "warned_5d": false,
+    "leg": 1,
+    "leg2_active": false,
+    "tp1_only": false,
+    "mw_source": "MEXC-PERPS"
   }
 }
