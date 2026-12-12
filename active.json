@@ -44,5 +44,28 @@
     "leg2_active": false,
     "tp1_only": false,
     "mw_source": "MEXC-PERPS"
+  },
+  "KITE": {
+    "sym": "KITE",
+    "side": "LONG",
+    "price": 0.08803,
+    "entry_high": 0.0897906,
+    "entry_low": 0.0862694,
+    "valid_until": "2026-12-12T05:00:19.487419+03:00",
+    "cap_at_low": 215150686.71780717,
+    "group": "Mid",
+    "low_7d": 0.08991850745003162,
+    "high_7d": 0.12104087694606316,
+    "sl": 0.0818679,
+    "tp1": 0.114439,
+    "tp2": 0.132045,
+    "runner": 0.140848,
+    "reason": "Monthly Support -> Monthly Resistance",
+    "time": "2026-12-12T04:00:19.487419+03:00",
+    "warned_5d": false,
+    "leg": 1,
+    "leg2_active": false,
+    "tp1_only": false,
+    "mw_source": "MEXC-PERPS"
   }
 }
