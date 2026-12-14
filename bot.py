@@ -1,11 +1,12 @@
 # V900.3 FINAL - PERPS ONLY - BINANCE OUT - MULTI-EXCHANGE MONTHLY/WEEKLY
 # V900.3 PATCHED - KEEP V900.3 - DO NOT RENAME
-# PATCH A-C KEPT: TPs FROM MONTHLY WALLS, SIMPLE TELEGRAM, SL 7%
+# PATCH A-C KEPT: TPs FROM MONTHLY WALLS, SIMPLE TELEGRAM, SL 10%
 # PATCH D: MONTHLY ONLY - Only Monthly Support / Resistance
-# PATCH E: MAX 3 ACTIVE - If 3 already open, send 0 new
+# PATCH E: MAX 5 ACTIVE - If 5 already open, send 0 new
 # PATCH F: STABLECOINS BLOCKED - USDC/USDT/DAI etc never signal
 # PATCH G: TP CAPPED AT 50% - No more +372% TP
 # PATCH H: SL COOLDOWN - After SL, block re-entry for 24h. No instant KITE re-entry.
+# PATCH I: WIDER SCAN - Junction tolerance 3.5%, SL 10%, Cap 5
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -22,8 +23,8 @@ TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_BOT_CHAT
 MIN_VOLUME = 5000000
 MAX_ACTIVE_DAYS = 7
 WARNING_DAY = 5
-MAX_SIGNALS_PER_SCAN = 3
-MAX_ACTIVE = 3
+MAX_SIGNALS_PER_SCAN = 5
+MAX_ACTIVE = 5
 GROUP_RANK = {"Big": 3, "Mid": 2, "Small": 1}
 
 STABLECOINS = {"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
@@ -33,9 +34,9 @@ LEG2_BOUNCE_PCT = 0.12
 LEG2_CONFIRM_PCT = 0.02
 
 FIXED_TPS = {
-    "Small": (8.0, 16.0, 25.0, 7.0),
-    "Mid":   (6.0, 12.0, 18.0, 7.0),
-    "Big":   (4.0, 8.0,  12.0, 7.0),
+    "Small": (8.0, 16.0, 25.0, 10.0),
+    "Mid":   (6.0, 12.0, 18.0, 10.0),
+    "Big":   (4.0, 8.0,  12.0, 10.0),
 }
 
 def load_json(path, default):
@@ -91,7 +92,7 @@ def is_in_cooldown(sym):
     return False
 
 def predict_from_levels(price, monthly_high, monthly_low):
-    tol = 0.02
+    tol = 0.035
     def near(level):
         if level <= 0: return False
         return abs(price - level) / level < tol
@@ -266,7 +267,7 @@ def get_group(cap_at_low):
 
 def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_high=0, monthly_low=0, weekly_highs=[], weekly_lows=[]):
     if monthly_high <= 0 or monthly_low <= 0:
-        tp1_pct, tp2_pct, runner_pct, sl_pct = FIXED_TPS.get(group, (6.0, 12.0, 18.0, 7.0))
+        tp1_pct, tp2_pct, runner_pct, sl_pct = FIXED_TPS.get(group, (6.0, 12.0, 18.0, 10.0))
         if side == "SHORT":
             tp1 = entry * (1 - tp1_pct / 100); tp2 = entry * (1 - tp2_pct / 100); runner = entry * (1 - runner_pct / 100); sl = entry * (1 + sl_pct / 100)
         else:
@@ -277,7 +278,7 @@ def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_h
         tp1 = weekly_res if weekly_res > entry else high
         tp2 = monthly_high
         runner = monthly_high * 1.05
-        sl = entry * 0.93
+        sl = entry * 0.90
         if (tp2 - entry) / entry * 100 < 3:
             tp2 = high
         tp2 = min(tp2, entry * 1.50)
@@ -288,7 +289,7 @@ def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_h
         tp1 = weekly_sup if weekly_sup > 0 and weekly_sup < entry else low
         tp2 = monthly_low
         runner = monthly_low * 0.95
-        sl = entry * 1.07
+        sl = entry * 1.10
         if (entry - tp2) / entry * 100 < 3:
             tp2 = low
         tp2 = max(tp2, entry * 0.50)
