@@ -400,5 +400,37 @@
     "tp2": 0.10419,
     "runner": 0.111136,
     "sl": 0.062514
+  },
+  {
+    "sym": "NEAR",
+    "side": "LONG",
+    "group": "Big",
+    "entry": 2.508,
+    "exit_price": 2.254,
+    "hit": "SL",
+    "time_in": "2026-12-14T13:25:57.857355+03:00",
+    "time_out": "2026-12-15T04:00:33.957009+03:00",
+    "days_taken": 0.61,
+    "expected_days": "1-3 days",
+    "tp1": 3.2604,
+    "tp2": 3.762,
+    "runner": 4.0128,
+    "sl": 2.2572
+  },
+  {
+    "sym": "NIGHT",
+    "side": "LONG",
+    "group": "Mid",
+    "entry": 0.0379,
+    "exit_price": 0.0341,
+    "hit": "SL",
+    "time_in": "2026-12-14T13:25:57.857355+03:00",
+    "time_out": "2026-12-15T04:00:33.957009+03:00",
+    "days_taken": 0.61,
+    "expected_days": "2-4 days",
+    "tp1": 0.04927,
+    "tp2": 0.05685,
+    "runner": 0.06064,
+    "sl": 0.03411
   }
 ]
