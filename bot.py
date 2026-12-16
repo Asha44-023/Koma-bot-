@@ -7,6 +7,7 @@
 # PATCH G: TP CAPPED AT 50% - No more +372% TP
 # PATCH H: SL COOLDOWN - After SL, block re-entry for 24h. No instant KITE re-entry.
 # PATCH I: WIDER SCAN - Junction tolerance 3.5%, SL 10%, Cap 5
+# PATCH J: VOLATILE ONLY - Pump % must be >= 100% (High >= 2x Low)
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -25,6 +26,7 @@ MAX_ACTIVE_DAYS = 7
 WARNING_DAY = 5
 MAX_SIGNALS_PER_SCAN = 5
 MAX_ACTIVE = 5
+MIN_PUMP_PCT = 100.0
 GROUP_RANK = {"Big": 3, "Mid": 2, "Small": 1}
 
 STABLECOINS = {"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
@@ -77,7 +79,6 @@ def is_in_cooldown(sym):
         if rec.get("sym") != sym:
             continue
         hit = str(rec.get("hit", ""))
-        # PATCH H: Also block after SL - was only TP2/RUNNER before
         if "TP2" in hit or "RUNNER" in hit or "SL" in hit:
             try:
                 t_out = datetime.fromisoformat(str(rec.get("time_out","")).replace("Z","+00:00"))
@@ -571,6 +572,15 @@ def run_once():
         if not mw.get("has_data"):
             print(f"{sym} SKIP - No Monthly data"); continue
         monthly_low = mw["monthly_low"]; monthly_high = mw["monthly_high"]
+        # PATCH J: VOLATILE ONLY - Pump % must be >= 100%
+        # Pump % = (High - Low) / Low x 100
+        # Sequence: Pump first, then Shed, then Entry at end of Shed
+        pump_pct = (monthly_high - monthly_low) / monthly_low * 100 if monthly_low > 0 else 0
+        position_pct = (price_exec - monthly_low) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 50
+        shed_pct = (monthly_high - price_exec) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 0
+        if pump_pct < MIN_PUMP_PCT:
+            print(f"{sym} SKIP - Pump {pump_pct:.1f}% < 100% - Not volatile")
+            continue
         weekly_lows = mw["weekly_lows"]; weekly_highs = mw["weekly_highs"]
         vol_score = mw.get("vol_score", 0)
         low_7d = min(spark); high_7d = max(spark)
@@ -581,7 +591,7 @@ def run_once():
             print(f"{sym} SKIP - Not at Monthly level")
             continue
         side = pred["side"]
-        print(f"{sym} MONTHLY - {pred['level_name']} {fmt(pred['level'])} -> Predict {side} to {pred['target_name']} {fmt(pred['target'])} | VolScore {vol_score:.2f}")
+        print(f"{sym} MONTHLY - {pred['level_name']} {fmt(pred['level'])} -> Predict {side} to {pred['target_name']} {fmt(pred['target'])} | Pump {pump_pct:.1f}% Pos {position_pct:.1f}% Shed {shed_pct:.1f}% | VolScore {vol_score:.2f}")
         entry_price = price_exec; entry_high = round(price_exec * 1.02, 8); entry_low = round(price_exec * 0.98, 8); valid_until = now + timedelta(hours=1)
         tp1, tp2, runner, sl = get_tps_range(side, high_7d, low_7d, ret2, entry_price, sym=sym, group=group, monthly_high=monthly_high, monthly_low=monthly_low, weekly_highs=weekly_highs, weekly_lows=weekly_lows)
         tp1, tp2, runner, sl = round(tp1, 8), round(tp2, 8), round(runner, 8), round(sl, 8)
