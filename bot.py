@@ -8,6 +8,7 @@
 # PATCH H: SL COOLDOWN - After SL, block re-entry for 24h. No instant KITE re-entry.
 # PATCH I: WIDER SCAN - Junction tolerance 3.5%, SL 10%, Cap 5
 # PATCH J: VOLATILE ONLY - Pump % must be >= 100% (High >= 2x Low)
+# PATCH K: 5 LONG + 5 SHORT - Top and Bottom both, split slots
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -25,7 +26,9 @@ MIN_VOLUME = 5000000
 MAX_ACTIVE_DAYS = 7
 WARNING_DAY = 5
 MAX_SIGNALS_PER_SCAN = 5
-MAX_ACTIVE = 5
+MAX_ACTIVE = 10
+MAX_LONG = 5
+MAX_SHORT = 5
 MIN_PUMP_PCT = 100.0
 GROUP_RANK = {"Big": 3, "Mid": 2, "Small": 1}
 
@@ -544,12 +547,16 @@ def run_once():
     mexc = get_mexc_perps()
     print(f"MEXC perps: {len(mexc)} | Global: {len(global_data)}")
     active = check_active_tps(active, mexc, global_data)
-    if len(active) >= MAX_ACTIVE:
+    # PATCH K: Split slots - count LONGs and SHORTs separately
+    active_longs = sum(1 for v in active.values() if v.get("side") == "LONG")
+    active_shorts = sum(1 for v in active.values() if v.get("side") == "SHORT")
+    slots_long = MAX_LONG - active_longs
+    slots_short = MAX_SHORT - active_shorts
+    print(f"LONGs: {active_longs}/{MAX_LONG} slots left {slots_long} | SHORTs: {active_shorts}/{MAX_SHORT} slots left {slots_short}")
+    if slots_long <= 0 and slots_short <= 0:
         print(f"Already {len(active)} active - SKIP new signals")
         save_json(ACTIVE_FILE, active)
         return
-    slots_left = MAX_ACTIVE - len(active)
-    print(f"Slots left: {slots_left}")
     candidates = []
     for sym, m in mexc.items():
         if sym in active:
@@ -573,8 +580,6 @@ def run_once():
             print(f"{sym} SKIP - No Monthly data"); continue
         monthly_low = mw["monthly_low"]; monthly_high = mw["monthly_high"]
         # PATCH J: VOLATILE ONLY - Pump % must be >= 100%
-        # Pump % = (High - Low) / Low x 100
-        # Sequence: Pump first, then Shed, then Entry at end of Shed
         pump_pct = (monthly_high - monthly_low) / monthly_low * 100 if monthly_low > 0 else 0
         position_pct = (price_exec - monthly_low) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 50
         shed_pct = (monthly_high - price_exec) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 0
@@ -602,10 +607,15 @@ def run_once():
         emoji = "🔴" if side == "SHORT" else "🟢"
         candidates.append({"sym": sym, "side": side, "mode": "MONTHLY", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']}", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"]})
     if candidates:
-        candidates.sort(key=lambda x: x["vol_score"], reverse=True)
-        top_signals = candidates[:slots_left]
-        for c in candidates[len(top_signals):]:
-            print(f"SKIPPED - {c['sym']} VolScore {c['vol_score']:.2f} - no slot / weaker")
+        # PATCH K: Pick LONGs and SHORTs separately so one side can't eat the other
+        long_cands = sorted([c for c in candidates if c["side"] == "LONG"], key=lambda x: x["vol_score"], reverse=True)
+        short_cands = sorted([c for c in candidates if c["side"] == "SHORT"], key=lambda x: x["vol_score"], reverse=True)
+        top_longs = long_cands[:max(0, slots_long)]
+        top_shorts = short_cands[:max(0, slots_short)]
+        top_signals = top_longs + top_shorts
+        for c in candidates:
+            if c not in top_signals:
+                print(f"SKIPPED - {c['sym']} {c['side']} VolScore {c['vol_score']:.2f} - no slot / weaker")
         for best in top_signals:
             sym = best["sym"]
             pred = best["pred"]
