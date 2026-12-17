@@ -7,13 +7,11 @@
 # PATCH G: TP CAPPED AT 50% - No more +372% TP
 # PATCH H: SL COOLDOWN - After SL, block re-entry for 24h. No instant KITE re-entry.
 # PATCH I: WIDER SCAN - Junction tolerance 3.5%, SL 10%, Cap 5
-# PATCH J: VOLATILE ONLY - Pump % must be >= 100% (High >= 2x Low) - DISABLED IN PATCH M FOR CONSOLIDATION
+# PATCH J: VOLATILE ONLY - Pump % must be >= 100% - DISABLED IN PATCH M FOR CONSOLIDATION
 # PATCH K: 5 LONG + 5 SHORT - Top and Bottom both, split slots
 # PATCH L: MONTHLY FACE + WEEKLY SMALL CANDLES - Signal AHEAD, Both Ways
-#   Monthly = Ceiling or Bottom overall
-#   Weekly = 1,2,3 small small candles stuck there = consolidation
-#   Signal BEFORE spike, not after pump. LONG at Bottom, SHORT at Ceiling.
-# PATCH M: FIX PATCH L FILTERS - Face tol 3.5% -> 10%, Weekly small 15% -> 20%, Pump 100% filter OFF for consolidation
+# PATCH M: FIX PATCH L FILTERS - Face tol 10%, Weekly small 20%, Pump filter OFF
+# PATCH N: NO CLEAR FACE = SKIP - If Monthly range < 30%, Bottom and Ceiling overlap, bot must NOT guess. Fixes CT wrong SHORT.
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -100,13 +98,21 @@ def is_in_cooldown(sym):
                 pass
     return False
 
-# PATCH L + M: Weekly small candles check - FIXED
+# PATCH L + M + N: Weekly small candles check
 def check_weekly_consolidation(weekly_candles, monthly_low, monthly_high, price):
     if not weekly_candles or len(weekly_candles) < 1:
         return False, 0, "NONE"
+    # PATCH N: If monthly range too small, no clear face - SKIP
+    if monthly_low > 0 and monthly_high > 0:
+        monthly_range_pct = (monthly_high - monthly_low) / monthly_low * 100
+        if monthly_range_pct < 30.0:
+            return False, 0, "NONE"
     tol = 0.10
     near_low = abs(price - monthly_low) / monthly_low < tol if monthly_low > 0 else False
     near_high = abs(price - monthly_high) / monthly_high < tol if monthly_high > 0 else False
+    # PATCH N: If near BOTH levels at same time, no clear face - SKIP
+    if near_low and near_high:
+        return False, 0, "NONE"
     if not near_low and not near_high:
         return False, 0, "NONE"
     face = "LONG" if near_low else "SHORT"
@@ -612,17 +618,17 @@ def run_once():
         pump_pct = (monthly_high - monthly_low) / monthly_low * 100 if monthly_low > 0 else 0
         position_pct = (price_exec - monthly_low) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 50
         shed_pct = (monthly_high - price_exec) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 0
-        # PATCH M: DO NOT use 100% pump filter for consolidation - it kills AHEAD signals
-        # if pump_pct < MIN_PUMP_PCT:
-        #     print(f"{sym} SKIP - Pump {pump_pct:.1f}% < 100% - Not volatile")
-        #     continue
+        # PATCH M: DO NOT use 100% pump filter for consolidation
+        # PATCH N: If monthly range < 30%, no clear face - SKIP (fixes CT)
+        if monthly_low > 0 and pump_pct < 30.0:
+            print(f"{sym} SKIP - No clear face - Monthly range {pump_pct:.1f}% < 30% - CT case")
+            continue
         weekly_lows = mw["weekly_lows"]; weekly_highs = mw["weekly_highs"]
         weekly_candles = mw.get("weekly_candles", [])
         vol_score = mw.get("vol_score", 0)
         low_7d = min(spark); high_7d = max(spark)
         cap_at_low = cap_now * (low_7d / global_price) if global_price > 0 else cap_now
         group, _, expected_shed, ret2 = get_group(cap_at_low)
-        # PATCH L: Must be consolidating - Monthly face + Weekly small candles, signal AHEAD
         is_cons, weeks_count, face = check_weekly_consolidation(weekly_candles, monthly_low, monthly_high, price_exec)
         if not is_cons:
             print(f"{sym} SKIP - No weekly consolidation - not 1-3 small candles at Monthly face")
