@@ -9,6 +9,10 @@
 # PATCH I: WIDER SCAN - Junction tolerance 3.5%, SL 10%, Cap 5
 # PATCH J: VOLATILE ONLY - Pump % must be >= 100% (High >= 2x Low)
 # PATCH K: 5 LONG + 5 SHORT - Top and Bottom both, split slots
+# PATCH L: MONTHLY FACE + WEEKLY SMALL CANDLES - Signal AHEAD, Both Ways
+#   Monthly = Ceiling or Bottom overall
+#   Weekly = 1,2,3 small small candles stuck there = consolidation
+#   Signal BEFORE spike, not after pump. LONG at Bottom, SHORT at Ceiling.
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -94,6 +98,36 @@ def is_in_cooldown(sym):
             except:
                 pass
     return False
+
+# PATCH L: Weekly small candles check
+def check_weekly_consolidation(weekly_candles, monthly_low, monthly_high, price):
+    # weekly_candles = list of dicts with high/low/close, oldest -> newest
+    # Returns (is_consolidating, weeks_count, face) face = LONG / SHORT / NONE
+    if not weekly_candles or len(weekly_candles) < 1:
+        return False, 0, "NONE"
+    tol = 0.035
+    # Where is price on monthly face?
+    near_low = abs(price - monthly_low) / monthly_low < tol if monthly_low > 0 else False
+    near_high = abs(price - monthly_high) / monthly_high < tol if monthly_high > 0 else False
+    if not near_low and not near_high:
+        return False, 0, "NONE"
+    face = "LONG" if near_low else "SHORT"
+    # Count small small weekly candles - last 3 weeks
+    # Small = weekly range < 15% of low
+    weeks = 0
+    for c in reversed(weekly_candles[-3:]):
+        lo = c.get("low", 0); hi = c.get("high", 0)
+        if lo <= 0 or hi <= 0:
+            continue
+        rng = (hi - lo) / lo * 100
+        if rng < 15.0:
+            weeks += 1
+        else:
+            break  # stop at first big candle - consolidation broken
+    # Need at least 1 small week to call it consolidation
+    if weeks >= 1:
+        return True, weeks, face
+    return False, 0, "NONE"
 
 def predict_from_levels(price, monthly_high, monthly_low):
     tol = 0.035
@@ -215,6 +249,7 @@ def get_gecko_90d(gecko_id):
 
 def get_monthly_weekly(sym, gecko_id, current_price):
     monthly_low = 0; monthly_high = 0; weekly_lows = []; weekly_highs = []; source = "NONE"
+    weekly_candles_full = []
     month_candles, month_source = get_kline_any(sym, "Month1")
     week_candles, week_source = get_kline_any(sym, "Week1")
     day_candles, day_source = get_kline_any(sym, "Day1")
@@ -228,6 +263,7 @@ def get_monthly_weekly(sym, gecko_id, current_price):
         monthly_high = max([c["high"] for c in last_months if c["high"] > 0])
         source = month_source
     if week_candles:
+        weekly_candles_full = week_candles
         weekly_lows = [c["low"] for c in week_candles[-3:] if c["low"] > 0]
         weekly_highs = [c["high"] for c in week_candles[-3:] if c["high"] > 0]
         if source == "NONE": source = week_source
@@ -243,9 +279,9 @@ def get_monthly_weekly(sym, gecko_id, current_price):
                     weekly_lows = [min(ch) for ch in chunks[-3:] if ch]
                     weekly_highs = [max(ch) for ch in chunks[-3:] if ch]
     if monthly_low == 0:
-        return {"monthly_low": 0, "monthly_high": 0, "weekly_lows": [], "weekly_highs": [], "daily_low": 0, "daily_high": 0, "source": "NONE", "has_data": False}
+        return {"monthly_low": 0, "monthly_high": 0, "weekly_lows": [], "weekly_highs": [], "weekly_candles": [], "daily_low": 0, "daily_high": 0, "source": "NONE", "has_data": False}
     vol_score = (monthly_high - monthly_low) / monthly_low if monthly_low > 0 else 0
-    return {"monthly_low": monthly_low, "monthly_high": monthly_high, "weekly_lows": weekly_lows, "weekly_highs": weekly_highs, "daily_low": daily_low, "daily_high": daily_high, "source": source, "has_data": True, "vol_score": vol_score}
+    return {"monthly_low": monthly_low, "monthly_high": monthly_high, "weekly_lows": weekly_lows, "weekly_highs": weekly_highs, "weekly_candles": weekly_candles_full, "daily_low": daily_low, "daily_high": daily_high, "source": source, "has_data": True, "vol_score": vol_score}
 
 def get_tracker():
     t = load_json(TRACKER_FILE, {"wins": 0, "losses": 0, "total_pnl_pct": 0.0, "history": []})
@@ -547,7 +583,6 @@ def run_once():
     mexc = get_mexc_perps()
     print(f"MEXC perps: {len(mexc)} | Global: {len(global_data)}")
     active = check_active_tps(active, mexc, global_data)
-    # PATCH K: Split slots - count LONGs and SHORTs separately
     active_longs = sum(1 for v in active.values() if v.get("side") == "LONG")
     active_shorts = sum(1 for v in active.values() if v.get("side") == "SHORT")
     slots_long = MAX_LONG - active_longs
@@ -579,7 +614,6 @@ def run_once():
         if not mw.get("has_data"):
             print(f"{sym} SKIP - No Monthly data"); continue
         monthly_low = mw["monthly_low"]; monthly_high = mw["monthly_high"]
-        # PATCH J: VOLATILE ONLY - Pump % must be >= 100%
         pump_pct = (monthly_high - monthly_low) / monthly_low * 100 if monthly_low > 0 else 0
         position_pct = (price_exec - monthly_low) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 50
         shed_pct = (monthly_high - price_exec) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 0
@@ -587,16 +621,26 @@ def run_once():
             print(f"{sym} SKIP - Pump {pump_pct:.1f}% < 100% - Not volatile")
             continue
         weekly_lows = mw["weekly_lows"]; weekly_highs = mw["weekly_highs"]
+        weekly_candles = mw.get("weekly_candles", [])
         vol_score = mw.get("vol_score", 0)
         low_7d = min(spark); high_7d = max(spark)
         cap_at_low = cap_now * (low_7d / global_price) if global_price > 0 else cap_now
         group, _, expected_shed, ret2 = get_group(cap_at_low)
-        pred = predict_from_levels(price_exec, monthly_high, monthly_low)
-        if pred["side"] == "NO_TRADE":
-            print(f"{sym} SKIP - Not at Monthly level")
+        # PATCH L: Must be consolidating - Monthly face + Weekly small candles, signal AHEAD
+        is_cons, weeks_count, face = check_weekly_consolidation(weekly_candles, monthly_low, monthly_high, price_exec)
+        if not is_cons:
+            print(f"{sym} SKIP - No weekly consolidation - not 1-3 small candles at Monthly face")
+            continue
+        # Face decides side - both ways
+        if face == "LONG":
+            pred = {"side": "LONG", "level": monthly_low, "level_name": "Monthly Support + Weekly Consolidation", "target": monthly_high, "target_name": "Monthly Resistance"}
+        elif face == "SHORT":
+            pred = {"side": "SHORT", "level": monthly_high, "level_name": "Monthly Resistance + Weekly Consolidation", "target": monthly_low, "target_name": "Monthly Support"}
+        else:
+            print(f"{sym} SKIP - No Monthly face")
             continue
         side = pred["side"]
-        print(f"{sym} MONTHLY - {pred['level_name']} {fmt(pred['level'])} -> Predict {side} to {pred['target_name']} {fmt(pred['target'])} | Pump {pump_pct:.1f}% Pos {position_pct:.1f}% Shed {shed_pct:.1f}% | VolScore {vol_score:.2f}")
+        print(f"{sym} PATCH L AHEAD - {pred['level_name']} {fmt(pred['level'])} -> {side} to {pred['target_name']} | {weeks_count} small weekly candles | Pump {pump_pct:.1f}% Pos {position_pct:.1f}% | VolScore {vol_score:.2f}")
         entry_price = price_exec; entry_high = round(price_exec * 1.02, 8); entry_low = round(price_exec * 0.98, 8); valid_until = now + timedelta(hours=1)
         tp1, tp2, runner, sl = get_tps_range(side, high_7d, low_7d, ret2, entry_price, sym=sym, group=group, monthly_high=monthly_high, monthly_low=monthly_low, weekly_highs=weekly_highs, weekly_lows=weekly_lows)
         tp1, tp2, runner, sl = round(tp1, 8), round(tp2, 8), round(runner, 8), round(sl, 8)
@@ -605,9 +649,8 @@ def run_once():
         if side == "SHORT" and tp1 >= entry_price:
             print(f"{sym} SKIP - TP1 ALREADY PASSED"); continue
         emoji = "🔴" if side == "SHORT" else "🟢"
-        candidates.append({"sym": sym, "side": side, "mode": "MONTHLY", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']}", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"]})
+        candidates.append({"sym": sym, "side": side, "mode": "MONTHLY", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']} | {weeks_count}w consolidation AHEAD", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"], "weeks_count": weeks_count})
     if candidates:
-        # PATCH K: Pick LONGs and SHORTs separately so one side can't eat the other
         long_cands = sorted([c for c in candidates if c["side"] == "LONG"], key=lambda x: x["vol_score"], reverse=True)
         short_cands = sorted([c for c in candidates if c["side"] == "SHORT"], key=lambda x: x["vol_score"], reverse=True)
         top_longs = long_cands[:max(0, slots_long)]
@@ -622,11 +665,11 @@ def run_once():
             signal = {"sym": sym, "side": best["side"], "price": best["price"], "entry_high": best["entry_high"], "entry_low": best["entry_low"], "valid_until": best["valid_until"].isoformat(), "cap_at_low": best["cap_at_low"], "group": best["group"], "low_7d": best["low_7d"], "high_7d": best["high_7d"], "sl": best["sl"], "tp1": best["tp1"], "tp2": best["tp2"], "runner": best["runner"], "reason": best["reason"], "time": now.isoformat(), "warned_5d": False, "leg": 1, "leg2_active": False, "tp1_only": False, "mw_source": best["mw_source"]}
             active[sym] = signal
             if best["side"] == "SHORT":
-                why = f"{best['level_name']}, going down."
+                why = f"{best['level_name']}, going down. {best['weeks_count']}w small candles at Ceiling - AHEAD."
                 overall = f"Target: {best['target_name']}."
                 label = "MONTHLY"
             else:
-                why = f"{best['level_name']}, going up."
+                why = f"{best['level_name']}, going up. {best['weeks_count']}w small candles at Bottom - AHEAD."
                 overall = f"Target: {best['target_name']}."
                 label = "MONTHLY"
             msg = (f"{best['emoji']} <b>{best['side']} {sym} - {label}</b>\n"
@@ -635,7 +678,7 @@ def run_once():
                    f"TP: {fmt(best['tp2'])}\n"
                    f"\n{why}\n{overall}")
             send_telegram(msg)
-            print(f"{sym} {best['side']} - SENT - MONTHLY - VolScore {best['vol_score']:.2f}")
+            print(f"{sym} {best['side']} - SENT - MONTHLY - VolScore {best['vol_score']:.2f} - {best['weeks_count']}w consolidation")
     save_json(ACTIVE_FILE, active)
     print(f"Done - Active: {len(active)}")
 
