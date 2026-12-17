@@ -14,6 +14,7 @@
 # PATCH N: NO CLEAR FACE = SKIP - If Monthly range < 30%, Bottom and Ceiling overlap, bot must NOT guess. Fixes CT wrong SHORT.
 # PATCH Q: MONSTER HUNT - Old Logic + Fast Filter - ATR>20%, Proven 100% in a day, Pumped +50% to Ceiling / Dumped -30% to Bottom in 7d
 # PATCH R: FIX WEEKLY BLOCK - Monster coins never have small weekly candles. For monsters, weekly <20% is REMOVED. Monthly Face + Monster = SIGNAL.
+# PATCH S: FIX ATR LAG + FACE TOO TIGHT - ATR uses 3 days not 14 days (shows NOW not 2 weeks ago), Monthly Face widened to 20% for monsters. Fixes BASED blocked at ATR 10.3% though it pumped +53%.
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -37,11 +38,13 @@ MAX_SHORT = 5
 MIN_PUMP_PCT = 100.0
 GROUP_RANK = {"Big": 3, "Mid": 2, "Small": 1}
 
-# PATCH Q CONSTANTS - MONSTER FILTER
+# PATCH Q + S CONSTANTS - MONSTER FILTER
 Q_MIN_ATR_PCT = 20.0
+Q_ATR_PERIOD = 3
 Q_MIN_1D_RANGE_PCT = 100.0
 Q_MIN_PUMP_7D_SHORT = 50.0
 Q_MIN_DUMP_7D_LONG = -30.0
+Q_FACE_TOL = 0.20
 
 STABLECOINS = {"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
 
@@ -135,14 +138,14 @@ def check_weekly_consolidation(weekly_candles, monthly_low, monthly_high, price)
         return True, weeks, face
     return False, 0, "NONE"
 
-# PATCH R: Face only - no weekly small candle requirement for monsters
+# PATCH R + S: Face only, 20% tolerance for monsters
 def check_monthly_face_only(monthly_low, monthly_high, price):
     if monthly_low <= 0 or monthly_high <= 0:
         return False, "NONE"
     monthly_range_pct = (monthly_high - monthly_low) / monthly_low * 100
     if monthly_range_pct < 30.0:
         return False, "NONE"
-    tol = 0.10
+    tol = Q_FACE_TOL
     near_low = abs(price - monthly_low) / monthly_low < tol
     near_high = abs(price - monthly_high) / monthly_high < tol
     if near_low and near_high:
@@ -260,7 +263,8 @@ def check_monster(daily, face):
             rng = (c["high"] - c["low"]) / c["low"] * 100
             if rng > max_1d:
                 max_1d = rng
-    atr_pct = calc_atr_pct(last365, 14)
+    # PATCH S: 3-day ATR, not 14-day - shows NOW
+    atr_pct = calc_atr_pct(last365, Q_ATR_PERIOD)
     price_7d_ago = closes[-8] if len(closes) >= 8 else closes[0]
     move_7d = (price - price_7d_ago) / price_7d_ago * 100 if price_7d_ago > 0 else 0
     if atr_pct < Q_MIN_ATR_PCT:
@@ -718,7 +722,7 @@ def run_once():
         low_7d = min(spark); high_7d = max(spark)
         cap_at_low = cap_now * (low_7d / global_price) if global_price > 0 else cap_now
         group, _, expected_shed, ret2 = get_group(cap_at_low)
-        # PATCH R: Face only, no weekly small candle check for monsters
+        # PATCH R + S: Face only, 20% tolerance
         has_face, face = check_monthly_face_only(monthly_low, monthly_high, price_exec)
         if not has_face:
             print(f"{sym} SKIP - No Monthly face - not at Support/Resistance")
@@ -730,15 +734,15 @@ def run_once():
         else:
             print(f"{sym} SKIP - No Monthly face")
             continue
-        # PATCH Q: MONSTER FILTER
+        # PATCH Q + S: MONSTER FILTER - 3d ATR
         daily = get_mexc_daily_365(sym)
         is_monster, atr_pct, max_1d, move_7d = check_monster(daily, face)
         if not is_monster:
-            print(f"{sym} SKIP - PATCH Q NOT MONSTER - ATR {atr_pct:.1f}% < 20% or Max1d {max_1d:.0f}% < 100% or Move7d {move_7d:+.0f}% - too slow")
+            print(f"{sym} SKIP - PATCH Q NOT MONSTER - ATR3d {atr_pct:.1f}% < 20% or Max1d {max_1d:.0f}% < 100% or Move7d {move_7d:+.0f}% - too slow")
             continue
         side = pred["side"]
         weeks_count = 0
-        print(f"{sym} PATCH R MONSTER - {pred['level_name']} {fmt(pred['level'])} -> {side} to {pred['target_name']} | ATR {atr_pct:.1f}% Max1d {max_1d:.0f}% Move7d {move_7d:+.0f}% | Pump {pump_pct:.1f}% Pos {position_pct:.1f}% | VolScore {vol_score:.2f}")
+        print(f"{sym} PATCH S MONSTER - {pred['level_name']} {fmt(pred['level'])} -> {side} to {pred['target_name']} | ATR3d {atr_pct:.1f}% Max1d {max_1d:.0f}% Move7d {move_7d:+.0f}% | Pump {pump_pct:.1f}% Pos {position_pct:.1f}% | VolScore {vol_score:.2f}")
         entry_price = price_exec; entry_high = round(price_exec * 1.02, 8); entry_low = round(price_exec * 0.98, 8); valid_until = now + timedelta(hours=1)
         tp1, tp2, runner, sl = get_tps_range(side, high_7d, low_7d, ret2, entry_price, sym=sym, group=group, monthly_high=monthly_high, monthly_low=monthly_low, weekly_highs=weekly_highs, weekly_lows=weekly_lows)
         tp1, tp2, runner, sl = round(tp1, 8), round(tp2, 8), round(runner, 8), round(sl, 8)
@@ -747,7 +751,7 @@ def run_once():
         if side == "SHORT" and tp1 >= entry_price:
             print(f"{sym} SKIP - TP1 ALREADY PASSED"); continue
         emoji = "🔴" if side == "SHORT" else "🟢"
-        candidates.append({"sym": sym, "side": side, "mode": "MONTHLY", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']} | MONSTER ATR {atr_pct:.0f}% Max1d {max_1d:.0f}% Move7d {move_7d:+.0f}%", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"], "weeks_count": weeks_count})
+        candidates.append({"sym": sym, "side": side, "mode": "MONTHLY", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']} | MONSTER ATR3d {atr_pct:.0f}% Max1d {max_1d:.0f}% Move7d {move_7d:+.0f}%", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"], "weeks_count": weeks_count})
     if candidates:
         long_cands = sorted([c for c in candidates if c["side"] == "LONG"], key=lambda x: x["vol_score"], reverse=True)
         short_cands = sorted([c for c in candidates if c["side"] == "SHORT"], key=lambda x: x["vol_score"], reverse=True)
