@@ -15,6 +15,7 @@
 # PATCH Q: MONSTER HUNT - Old Logic + Fast Filter - ATR>20%, Proven 100% in a day, Pumped +50% to Ceiling / Dumped -30% to Bottom in 7d
 # PATCH R: FIX WEEKLY BLOCK - Monster coins never have small weekly candles. For monsters, weekly <20% is REMOVED. Monthly Face + Monster = SIGNAL.
 # PATCH S: FIX ATR LAG + FACE TOO TIGHT - ATR uses 3 days not 14 days (shows NOW not 2 weeks ago), Monthly Face widened to 20% for monsters. Fixes BASED blocked at ATR 10.3% though it pumped +53%.
+# PATCH T: NO DUPLICATE - Fixes O sent twice at 1.1105 and 1.1128. Bot now saves sent.json, blocks same coin within 1h even if 2 GitHub runs overlap.
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -24,6 +25,7 @@ UTC = timezone.utc
 ACTIVE_FILE = "active.json"
 HISTORY_FILE = "movers_history.json"
 TRACKER_FILE = "tracker.json"
+SENT_FILE = "sent.json"
 
 TELEGRAM_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN")
 TELEGRAM_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_BOT_CHAT_ID") or os.getenv("CHAT_ID")
@@ -45,6 +47,9 @@ Q_MIN_1D_RANGE_PCT = 100.0
 Q_MIN_PUMP_7D_SHORT = 50.0
 Q_MIN_DUMP_7D_LONG = -30.0
 Q_FACE_TOL = 0.20
+
+# PATCH T: Duplicate block window
+DUPLICATE_BLOCK_HOURS = 1.0
 
 STABLECOINS = {"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
 
@@ -86,6 +91,44 @@ def send_telegram(msg):
 
 def fmt(p):
     return f"{p:.8f}".rstrip('0').rstrip('.')
+
+# PATCH T: Sent cache - blocks duplicate even if 2 runs overlap
+def was_sent_recently(sym):
+    sent = load_json(SENT_FILE, {})
+    if not isinstance(sent, dict):
+        return False
+    ts_str = sent.get(sym)
+    if not ts_str:
+        return False
+    try:
+        t = datetime.fromisoformat(str(ts_str).replace("Z","+00:00"))
+        if t.tzinfo is None:
+            t = t.replace(tzinfo=TZ)
+        hours = (datetime.now(TZ) - t).total_seconds() / 3600
+        if hours < DUPLICATE_BLOCK_HOURS:
+            print(f"{sym} SKIP - PATCH T DUPLICATE - Already sent {hours*60:.0f}m ago, wait 1h")
+            return True
+    except:
+        pass
+    return False
+
+def mark_sent(sym):
+    sent = load_json(SENT_FILE, {})
+    if not isinstance(sent, dict):
+        sent = {}
+    sent[sym] = datetime.now(TZ).isoformat()
+    # Clean old entries > 2h
+    now = datetime.now(TZ)
+    for k in list(sent.keys()):
+        try:
+            t = datetime.fromisoformat(str(sent[k]).replace("Z","+00:00"))
+            if t.tzinfo is None:
+                t = t.replace(tzinfo=TZ)
+            if (now - t).total_seconds() > 7200:
+                del sent[k]
+        except:
+            del sent[k]
+    save_json(SENT_FILE, sent)
 
 def is_in_cooldown(sym):
     history = load_json(HISTORY_FILE, [])
@@ -138,7 +181,6 @@ def check_weekly_consolidation(weekly_candles, monthly_low, monthly_high, price)
         return True, weeks, face
     return False, 0, "NONE"
 
-# PATCH R + S: Face only, 20% tolerance for monsters
 def check_monthly_face_only(monthly_low, monthly_high, price):
     if monthly_low <= 0 or monthly_high <= 0:
         return False, "NONE"
@@ -263,7 +305,6 @@ def check_monster(daily, face):
             rng = (c["high"] - c["low"]) / c["low"] * 100
             if rng > max_1d:
                 max_1d = rng
-    # PATCH S: 3-day ATR, not 14-day - shows NOW
     atr_pct = calc_atr_pct(last365, Q_ATR_PERIOD)
     price_7d_ago = closes[-8] if len(closes) >= 8 else closes[0]
     move_7d = (price - price_7d_ago) / price_7d_ago * 100 if price_7d_ago > 0 else 0
@@ -695,6 +736,8 @@ def run_once():
             continue
         if is_in_cooldown(sym):
             continue
+        if was_sent_recently(sym):
+            continue
         price_exec = m["price"]; vol_local = m["vol"]
         g = global_data.get(sym, {})
         cap_now = g.get("cap_now", 0); global_price = g.get("global_price", price_exec); global_vol = g.get("global_vol", vol_local)
@@ -722,7 +765,6 @@ def run_once():
         low_7d = min(spark); high_7d = max(spark)
         cap_at_low = cap_now * (low_7d / global_price) if global_price > 0 else cap_now
         group, _, expected_shed, ret2 = get_group(cap_at_low)
-        # PATCH R + S: Face only, 20% tolerance
         has_face, face = check_monthly_face_only(monthly_low, monthly_high, price_exec)
         if not has_face:
             print(f"{sym} SKIP - No Monthly face - not at Support/Resistance")
@@ -734,7 +776,6 @@ def run_once():
         else:
             print(f"{sym} SKIP - No Monthly face")
             continue
-        # PATCH Q + S: MONSTER FILTER - 3d ATR
         daily = get_mexc_daily_365(sym)
         is_monster, atr_pct, max_1d, move_7d = check_monster(daily, face)
         if not is_monster:
@@ -763,9 +804,16 @@ def run_once():
                 print(f"SKIPPED - {c['sym']} {c['side']} VolScore {c['vol_score']:.2f} - no slot / weaker")
         for best in top_signals:
             sym = best["sym"]
+            # PATCH T: Double-check right before sending - if already active or sent recently, skip
+            if sym in active:
+                print(f"{sym} SKIP - PATCH T - Already active at send time")
+                continue
+            if was_sent_recently(sym):
+                continue
             pred = best["pred"]
             signal = {"sym": sym, "side": best["side"], "price": best["price"], "entry_high": best["entry_high"], "entry_low": best["entry_low"], "valid_until": best["valid_until"].isoformat(), "cap_at_low": best["cap_at_low"], "group": best["group"], "low_7d": best["low_7d"], "high_7d": best["high_7d"], "sl": best["sl"], "tp1": best["tp1"], "tp2": best["tp2"], "runner": best["runner"], "reason": best["reason"], "time": now.isoformat(), "warned_5d": False, "leg": 1, "leg2_active": False, "tp1_only": False, "mw_source": best["mw_source"]}
             active[sym] = signal
+            mark_sent(sym)
             if best["side"] == "SHORT":
                 why = f"{best['level_name']}, going down. MONSTER at Ceiling - ready to dump. {best['reason']}"
                 overall = f"Target: {best['target_name']}."
