@@ -12,7 +12,7 @@
 # PATCH L: MONTHLY FACE + WEEKLY SMALL CANDLES - Signal AHEAD, Both Ways
 # PATCH M: FIX PATCH L FILTERS - Face tol 10%, Weekly small 20%, Pump filter OFF
 # PATCH N: NO CLEAR FACE = SKIP - If Monthly range < 30%, Bottom and Ceiling overlap, bot must NOT guess. Fixes CT wrong SHORT.
-# PATCH O: FAST MOVERS - YEARLY SCAN - TOP 5 + TOP 5 - 365d MEXC Perps, ATR>10%, Vol>$2M, 30d Range>100%
+# PATCH Q: MONSTER HUNT - Old Logic + Fast Filter - ATR>20%, Proven 100% in a day, Pumped +50% to Ceiling / Dumped -30% to Bottom in 7d
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -36,14 +36,11 @@ MAX_SHORT = 5
 MIN_PUMP_PCT = 100.0
 GROUP_RANK = {"Big": 3, "Mid": 2, "Small": 1}
 
-# PATCH O CONSTANTS
-FAST_MIN_ATR_PCT = 10.0
-FAST_MIN_VOL = 2000000
-FAST_MIN_RANGE_30D = 100.0
-FAST_MIN_YEARLY_PUMP_X = 4.0
-FAST_MIN_DUMP_PCT = -70.0
-FAST_MIN_PUMP_30D = 80.0
-FAST_MAX_DIST_TO_HIGH = 15.0
+# PATCH Q CONSTANTS - MONSTER FILTER
+Q_MIN_ATR_PCT = 20.0
+Q_MIN_1D_RANGE_PCT = 100.0
+Q_MIN_PUMP_7D_SHORT = 50.0
+Q_MIN_DUMP_7D_LONG = -30.0
 
 STABLECOINS = {"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
 
@@ -191,6 +188,7 @@ def get_mexc_kline(sym, interval):
         print(f"MEXC PERP KLINE ERROR {sym} {interval}: {e}")
         return []
 
+# PATCH Q: Daily 365 for monster check
 def get_mexc_daily_365(sym):
     try:
         url = f"https://contract.mexc.com/api/v1/contract/kline/{sym}_USDT?interval=Day1&limit=1000"
@@ -232,32 +230,36 @@ def calc_atr_pct(candles, period=14):
         return 0
     return atr / price * 100
 
-def fast_movers_score(candles):
-    if len(candles) < 100:
-        return None
-    last365 = candles[-365:] if len(candles) >= 365 else candles
+def check_monster(daily, face):
+    # PATCH Q: Returns (is_monster, atr_pct, max_1d_range, move_7d)
+    if not daily or len(daily) < 30:
+        return False, 0, 0, 0
+    last365 = daily[-365:] if len(daily) >= 365 else daily
     closes = [c["close"] for c in last365]
-    highs = [c["high"] for c in last365]
-    lows = [c["low"] for c in last365]
     price = closes[-1]
-    if price <= 0:
-        return None
-    high_1y = max(highs)
-    low_1y = min(lows)
-    price_30d_ago = closes[-30] if len(closes) >= 30 else closes[0]
-    price_7d_ago = closes[-7] if len(closes) >= 7 else closes[0]
-    pump_30d = (price - price_30d_ago) / price_30d_ago * 100 if price_30d_ago > 0 else 0
-    pump_7d = (price - price_7d_ago) / price_7d_ago * 100 if price_7d_ago > 0 else 0
-    dump_from_high = (price - high_1y) / high_1y * 100 if high_1y > 0 else 0
-    dist_to_high_pct = abs(price - high_1y) / high_1y * 100 if high_1y > 0 else 999
-    last30 = last365[-30:]
-    high_30d = max([c["high"] for c in last30])
-    low_30d = min([c["low"] for c in last30])
-    range_30d = (high_30d - low_30d) / low_30d * 100 if low_30d > 0 else 0
+    # Max 1-day range in last year - proves it CAN do 100% in a day
+    max_1d = 0
+    for c in last365:
+        if c["low"] > 0:
+            rng = (c["high"] - c["low"]) / c["low"] * 100
+            if rng > max_1d:
+                max_1d = rng
     atr_pct = calc_atr_pct(last365, 14)
-    vol_score = atr_pct + range_30d
-    yearly_pump_x = high_1y / low_1y if low_1y > 0 else 0
-    return {"price": price, "high_1y": high_1y, "low_1y": low_1y, "pump_30d": pump_30d, "pump_7d": pump_7d, "dump_from_high": dump_from_high, "dist_to_high": dist_to_high_pct, "range_30d": range_30d, "atr_pct": atr_pct, "vol_score": vol_score, "yearly_pump_x": yearly_pump_x, "high_30d": high_30d, "low_30d": low_30d}
+    # 7d move to face
+    price_7d_ago = closes[-8] if len(closes) >= 8 else closes[0]
+    move_7d = (price - price_7d_ago) / price_7d_ago * 100 if price_7d_ago > 0 else 0
+    # Filters
+    if atr_pct < Q_MIN_ATR_PCT:
+        return False, atr_pct, max_1d, move_7d
+    if max_1d < Q_MIN_1D_RANGE_PCT:
+        return False, atr_pct, max_1d, move_7d
+    if face == "SHORT":
+        if move_7d < Q_MIN_PUMP_7D_SHORT:
+            return False, atr_pct, max_1d, move_7d
+    if face == "LONG":
+        if move_7d > Q_MIN_DUMP_7D_LONG:
+            return False, atr_pct, max_1d, move_7d
+    return True, atr_pct, max_1d, move_7d
 
 def get_bybit_kline(sym, interval):
     mapping = {"Month1": "M", "Week1": "W", "Day1": "D"}
@@ -671,78 +673,94 @@ def run_once():
     candidates = []
     for sym, m in mexc.items():
         if sym in active:
+            print(f"{sym} SKIP - Already active")
             continue
         if is_in_cooldown(sym):
             continue
         price_exec = m["price"]; vol_local = m["vol"]
         g = global_data.get(sym, {})
-        cap_now = g.get("cap_now", 0)
-        if max(g.get("global_vol", 0), vol_local) < FAST_MIN_VOL:
+        cap_now = g.get("cap_now", 0); global_price = g.get("global_price", price_exec); global_vol = g.get("global_vol", vol_local)
+        gecko_id = g.get("gecko_id")
+        if cap_now == 0 or global_price == 0:
+            print(f"{sym} SKIP - No global data"); continue
+        spark = g.get("spark_7d", [])
+        if not spark:
+            print(f"{sym} SKIP - No 7d sparkline"); continue
+        if max(global_vol, vol_local) < MIN_VOLUME:
+            print(f"{sym} SKIP - Vol < $5M"); continue
+        mw = get_monthly_weekly(sym, gecko_id, price_exec)
+        if not mw.get("has_data"):
+            print(f"{sym} SKIP - No Monthly data"); continue
+        monthly_low = mw["monthly_low"]; monthly_high = mw["monthly_high"]
+        pump_pct = (monthly_high - monthly_low) / monthly_low * 100 if monthly_low > 0 else 0
+        position_pct = (price_exec - monthly_low) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 50
+        shed_pct = (monthly_high - price_exec) / (monthly_high - monthly_low) * 100 if monthly_high > monthly_low else 0
+        if monthly_low > 0 and pump_pct < 30.0:
+            print(f"{sym} SKIP - No clear face - Monthly range {pump_pct:.1f}% < 30% - CT case")
             continue
-        daily = get_mexc_daily_365(sym)
-        if not daily or len(daily) < 100:
+        weekly_lows = mw["weekly_lows"]; weekly_highs = mw["weekly_highs"]
+        weekly_candles = mw.get("weekly_candles", [])
+        vol_score = mw.get("vol_score", 0)
+        low_7d = min(spark); high_7d = max(spark)
+        cap_at_low = cap_now * (low_7d / global_price) if global_price > 0 else cap_now
+        group, _, expected_shed, ret2 = get_group(cap_at_low)
+        is_cons, weeks_count, face = check_weekly_consolidation(weekly_candles, monthly_low, monthly_high, price_exec)
+        if not is_cons:
+            print(f"{sym} SKIP - No weekly consolidation - not 1-3 small candles at Monthly face")
             continue
-        s = fast_movers_score(daily)
-        if not s:
-            continue
-        if s["atr_pct"] < FAST_MIN_ATR_PCT:
-            print(f"{sym} SKIP FAST - ATR {s['atr_pct']:.1f}% < {FAST_MIN_ATR_PCT:.0f}% - too slow")
-            continue
-        if s["range_30d"] < FAST_MIN_RANGE_30D:
-            print(f"{sym} SKIP FAST - 30d Range {s['range_30d']:.1f}% < {FAST_MIN_RANGE_30D:.0f}% - not volatile")
-            continue
-        if s["yearly_pump_x"] < FAST_MIN_YEARLY_PUMP_X:
-            print(f"{sym} SKIP FAST - Yearly pump only {s['yearly_pump_x']:.1f}x - never proved it can pump")
-            continue
-        is_dump_setup = s["pump_30d"] >= FAST_MIN_PUMP_30D and s["dist_to_high"] <= FAST_MAX_DIST_TO_HIGH
-        is_pump_setup = s["dump_from_high"] <= FAST_MIN_DUMP_PCT and s["range_30d"] < 180
-        if not is_dump_setup and not is_pump_setup:
-            print(f"{sym} SKIP FAST - Pump30 {s['pump_30d']:.0f}% Dump {s['dump_from_high']:.0f}% ATR {s['atr_pct']:.1f}%")
-            continue
-        group, _, expected_shed, ret2 = get_group(cap_now)
-        if is_dump_setup:
-            side = "SHORT"
-            monthly_high = s["high_1y"]; monthly_low = s["low_1y"]
-            reason = f"FAST DUMP | Pump30 +{s['pump_30d']:.0f}% | {s['dist_to_high']:.0f}% from 1Y High | ATR {s['atr_pct']:.1f}% | VolScore {s['vol_score']:.0f}"
-            level_name = "1-Year Resistance"
-            target_name = "1-Year Support"
+        if face == "LONG":
+            pred = {"side": "LONG", "level": monthly_low, "level_name": "Monthly Support + Weekly Consolidation", "target": monthly_high, "target_name": "Monthly Resistance"}
+        elif face == "SHORT":
+            pred = {"side": "SHORT", "level": monthly_high, "level_name": "Monthly Resistance + Weekly Consolidation", "target": monthly_low, "target_name": "Monthly Support"}
         else:
-            side = "LONG"
-            monthly_high = s["high_1y"]; monthly_low = s["low_1y"]
-            reason = f"FAST PUMP | Dumped {s['dump_from_high']:.0f}% from High | Flat | ATR {s['atr_pct']:.1f}% | VolScore {s['vol_score']:.0f}"
-            level_name = "1-Year Support"
-            target_name = "1-Year Resistance"
-        entry_price = price_exec
-        last7 = daily[-7:]
-        weekly_highs = [max([c["high"] for c in last7])]
-        weekly_lows = [min([c["low"] for c in last7])]
-        tp1, tp2, runner, sl = get_tps_range(side, max([c["high"] for c in last7]), min([c["low"] for c in last7]), ret2, entry_price, sym=sym, group=group, monthly_high=monthly_high, monthly_low=monthly_low, weekly_highs=weekly_highs, weekly_lows=weekly_lows)
+            print(f"{sym} SKIP - No Monthly face")
+            continue
+        # PATCH Q: MONSTER FILTER - Must be fast + proven 100% in a day + moved fast to face
+        daily = get_mexc_daily_365(sym)
+        is_monster, atr_pct, max_1d, move_7d = check_monster(daily, face)
+        if not is_monster:
+            print(f"{sym} SKIP - PATCH Q NOT MONSTER - ATR {atr_pct:.1f}% < 20% or Max1d {max_1d:.0f}% < 100% or Move7d {move_7d:+.0f}% - too slow")
+            continue
+        side = pred["side"]
+        print(f"{sym} PATCH Q MONSTER - {pred['level_name']} {fmt(pred['level'])} -> {side} to {pred['target_name']} | {weeks_count}w consolidation | ATR {atr_pct:.1f}% Max1d {max_1d:.0f}% Move7d {move_7d:+.0f}% | Pump {pump_pct:.1f}% Pos {position_pct:.1f}% | VolScore {vol_score:.2f}")
+        entry_price = price_exec; entry_high = round(price_exec * 1.02, 8); entry_low = round(price_exec * 0.98, 8); valid_until = now + timedelta(hours=1)
+        tp1, tp2, runner, sl = get_tps_range(side, high_7d, low_7d, ret2, entry_price, sym=sym, group=group, monthly_high=monthly_high, monthly_low=monthly_low, weekly_highs=weekly_highs, weekly_lows=weekly_lows)
+        tp1, tp2, runner, sl = round(tp1, 8), round(tp2, 8), round(runner, 8), round(sl, 8)
+        if side == "LONG" and tp1 <= entry_price:
+            print(f"{sym} SKIP - TP1 ALREADY PASSED"); continue
+        if side == "SHORT" and tp1 >= entry_price:
+            print(f"{sym} SKIP - TP1 ALREADY PASSED"); continue
         emoji = "🔴" if side == "SHORT" else "🟢"
-        candidates.append({"sym": sym, "side": side, "mode": "FAST", "price": entry_price, "entry_high": round(entry_price*1.02,8), "entry_low": round(entry_price*0.98,8), "valid_until": now + timedelta(hours=1), "cap_at_low": cap_now, "cap_now": cap_now, "group": group, "low_7d": min([c["low"] for c in last7]), "high_7d": max([c["high"] for c in last7]), "sl": round(sl,8), "tp1": round(tp1,8), "tp2": round(tp2,8), "runner": round(runner,8), "reason": reason, "emoji": emoji, "vol": max(g.get("global_vol",0), vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": "MEXC-365D-FAST", "vol_score": s["vol_score"], "level_name": level_name, "target_name": target_name, "weeks_count": 0, "atr_pct": s["atr_pct"], "pump_30d": s["pump_30d"], "dump_from_high": s["dump_from_high"]})
+        candidates.append({"sym": sym, "side": side, "mode": "MONTHLY", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']} | {weeks_count}w consolidation AHEAD | MONSTER ATR {atr_pct:.0f}% Max1d {max_1d:.0f}% Move7d {move_7d:+.0f}%", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"], "weeks_count": weeks_count})
     if candidates:
         long_cands = sorted([c for c in candidates if c["side"] == "LONG"], key=lambda x: x["vol_score"], reverse=True)
         short_cands = sorted([c for c in candidates if c["side"] == "SHORT"], key=lambda x: x["vol_score"], reverse=True)
-        top_longs = long_cands[:5]
-        top_shorts = short_cands[:5]
-        top_longs = top_longs[:max(0, slots_long)]
-        top_shorts = top_shorts[:max(0, slots_short)]
+        top_longs = long_cands[:max(0, slots_long)]
+        top_shorts = short_cands[:max(0, slots_short)]
         top_signals = top_longs + top_shorts
-        if top_signals:
-            summary = "🚀 <b>FAST MOVERS - TODAY - TOP 5 + TOP 5</b>\n\n🔴 <b>READY TO DUMP (SHORT)</b>\n"
-            for i, c in enumerate(short_cands[:5], 1):
-                summary += f"{i}. {c['sym']} - ATR {c['atr_pct']:.0f}% | Pump +{c['pump_30d']:.0f}% | VolScore {c['vol_score']:.0f}\n"
-            summary += "\n🟢 <b>READY TO PUMP (LONG)</b>\n"
-            for i, c in enumerate(long_cands[:5], 1):
-                summary += f"{i}. {c['sym']} - ATR {c['atr_pct']:.0f}% | Dumped {c['dump_from_high']:.0f}% | VolScore {c['vol_score']:.0f}\n"
-            send_telegram(summary)
+        for c in candidates:
+            if c not in top_signals:
+                print(f"SKIPPED - {c['sym']} {c['side']} VolScore {c['vol_score']:.2f} - no slot / weaker")
         for best in top_signals:
             sym = best["sym"]
+            pred = best["pred"]
             signal = {"sym": sym, "side": best["side"], "price": best["price"], "entry_high": best["entry_high"], "entry_low": best["entry_low"], "valid_until": best["valid_until"].isoformat(), "cap_at_low": best["cap_at_low"], "group": best["group"], "low_7d": best["low_7d"], "high_7d": best["high_7d"], "sl": best["sl"], "tp1": best["tp1"], "tp2": best["tp2"], "runner": best["runner"], "reason": best["reason"], "time": now.isoformat(), "warned_5d": False, "leg": 1, "leg2_active": False, "tp1_only": False, "mw_source": best["mw_source"]}
             active[sym] = signal
-            why = f"{best['level_name']}, going {'down' if best['side']=='SHORT' else 'up'}. {best['reason']}"
-            msg = (f"{best['emoji']} <b>{best['side']} {sym} - FAST</b>\nEntry: {fmt(best['price'])}\nSL: {fmt(best['sl'])}\nTP: {fmt(best['tp2'])}\n\n{why}\nTarget: {best['target_name']}.")
+            if best["side"] == "SHORT":
+                why = f"{best['level_name']}, going down. {best['weeks_count']}w small candles at Ceiling - AHEAD. {best['reason']}"
+                overall = f"Target: {best['target_name']}."
+                label = "MONTHLY"
+            else:
+                why = f"{best['level_name']}, going up. {best['weeks_count']}w small candles at Bottom - AHEAD. {best['reason']}"
+                overall = f"Target: {best['target_name']}."
+                label = "MONTHLY"
+            msg = (f"{best['emoji']} <b>{best['side']} {sym} - {label}</b>\n"
+                   f"Entry: {fmt(best['price'])}\n"
+                   f"SL: {fmt(best['sl'])}\n"
+                   f"TP: {fmt(best['tp2'])}\n"
+                   f"\n{why}\n{overall}")
             send_telegram(msg)
-            print(f"{sym} {best['side']} - SENT - FAST - VolScore {best['vol_score']:.0f} ATR {best['atr_pct']:.1f}%")
+            print(f"{sym} {best['side']} - SENT - MONTHLY - VolScore {best['vol_score']:.2f} - {best['weeks_count']}w consolidation")
     save_json(ACTIVE_FILE, active)
     print(f"Done - Active: {len(active)}")
 
