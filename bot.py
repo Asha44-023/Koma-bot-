@@ -16,6 +16,7 @@
 # PATCH R: FIX WEEKLY BLOCK - Monster coins never have small weekly candles. For monsters, weekly <20% is REMOVED. Monthly Face + Monster = SIGNAL.
 # PATCH S: FIX ATR LAG + FACE TOO TIGHT - ATR uses 3 days not 14 days (shows NOW not 2 weeks ago), Monthly Face widened to 20% for monsters. Fixes BASED blocked at ATR 10.3% though it pumped +53%.
 # PATCH T: NO DUPLICATE - Fixes O sent twice at 1.1105 and 1.1128. Bot now saves sent.json, blocks same coin within 1h even if 2 GitHub runs overlap.
+# PATCH U: WICK-PROOF SL + FIB BOUNCE + TP ZONES - SL = Level + 1.5x ATR1D, Close-Only (2 scans), TPs = Zones not single price, Re-entry = 38.2% Fib Zone. Fixes O SL 1.22408 wicked, Bounce 0.74256 too shallow vs real 0.8319.
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -50,6 +51,14 @@ Q_FACE_TOL = 0.20
 
 # PATCH T: Duplicate block window
 DUPLICATE_BLOCK_HOURS = 1.0
+
+# PATCH U CONSTANTS
+U_SL_ATR_MULT = 1.5  # SL = Level + 1.5 x ATR 1D
+U_SL_CONFIRM_SCANS = 2  # Close-only: need 2 consecutive scans beyond SL to trigger, wick alone does NOT exit
+U_FIB_LOW = 0.236
+U_FIB_BEST = 0.382
+U_TP_ZONE_PCT = 0.03  # +/- 3% ATR zone around TP
+U_LEG2_CONFIRM_PCT = 0.02
 
 STABLECOINS = {"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
 
@@ -92,7 +101,25 @@ def send_telegram(msg):
 def fmt(p):
     return f"{p:.8f}".rstrip('0').rstrip('.')
 
-# PATCH T: Sent cache - blocks duplicate even if 2 runs overlap
+# PATCH U HELPERS
+def calc_zone(center, atr_pct_1d):
+    # TP zone = center +/- 3% ATR (or +/- 3% price if ATR missing)
+    half = center * max(U_TP_ZONE_PCT, (atr_pct_1d / 100.0 * 0.25)) if center else 0
+    return (center - half, center + half)
+
+def calc_fib_bounce(entry, tp1_low, side):
+    # PATCH U: Bounce zone from Fib of Entry -> TP1 move
+    rng = abs(entry - tp1_low)
+    if side == "SHORT":
+        low = tp1_low + rng * U_FIB_LOW
+        best = tp1_low + rng * U_FIB_BEST
+        return low, best, rng
+    else:
+        low = tp1_low - rng * U_FIB_BEST
+        best = tp1_low - rng * U_FIB_LOW
+        # For LONG, low is the deep dip, best is shallow - return as (low, best)
+        return low, best, rng
+
 def was_sent_recently(sym):
     sent = load_json(SENT_FILE, {})
     if not isinstance(sent, dict):
@@ -117,7 +144,6 @@ def mark_sent(sym):
     if not isinstance(sent, dict):
         sent = {}
     sent[sym] = datetime.now(TZ).isoformat()
-    # Clean old entries > 2h
     now = datetime.now(TZ)
     for k in list(sent.keys()):
         try:
@@ -442,20 +468,25 @@ def get_group(cap_at_low):
     elif cap_at_low <= 2_000_000_000: return "Mid", 100.0, 30.0, 0.60
     else: return "Big", 60.0, 20.0, 0.53
 
-def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_high=0, monthly_low=0, weekly_highs=[], weekly_lows=[]):
+def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_high=0, monthly_low=0, weekly_highs=[], weekly_lows=[], atr_1d_pct=0):
+    # PATCH U: SL = Level + 1.5x ATR1D, TPs as zones
     if monthly_high <= 0 or monthly_low <= 0:
         tp1_pct, tp2_pct, runner_pct, sl_pct = FIXED_TPS.get(group, (6.0, 12.0, 18.0, 10.0))
         if side == "SHORT":
-            tp1 = entry * (1 - tp1_pct / 100); tp2 = entry * (1 - tp2_pct / 100); runner = entry * (1 - runner_pct / 100); sl = entry * (1 + sl_pct / 100)
+            tp1 = entry * (1 - tp1_pct / 100); tp2 = entry * (1 - tp2_pct / 100); runner = entry * (1 - runner_pct / 100)
+            sl = entry * (1 + max(sl_pct, atr_1d_pct * U_SL_ATR_MULT) / 100)
         else:
-            tp1 = entry * (1 + tp1_pct / 100); tp2 = entry * (1 + tp2_pct / 100); runner = entry * (1 + runner_pct / 100); sl = entry * (1 - sl_pct / 100)
+            tp1 = entry * (1 + tp1_pct / 100); tp2 = entry * (1 + tp2_pct / 100); runner = entry * (1 + runner_pct / 100)
+            sl = entry * (1 - max(sl_pct, atr_1d_pct * U_SL_ATR_MULT) / 100)
         return tp1, tp2, runner, sl
     if side == "LONG":
         weekly_res = max([h for h in weekly_highs if h > entry], default=0) if weekly_highs else 0
         tp1 = weekly_res if weekly_res > entry else high
         tp2 = monthly_high
         runner = monthly_high * 1.05
-        sl = entry * 0.90
+        # PATCH U SL
+        atr_buffer = entry * (atr_1d_pct / 100 * U_SL_ATR_MULT) if atr_1d_pct else entry * 0.10
+        sl = entry - max(atr_buffer, entry * 0.10)
         if (tp2 - entry) / entry * 100 < 3:
             tp2 = high
         tp2 = min(tp2, entry * 1.50)
@@ -466,13 +497,15 @@ def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_h
         tp1 = weekly_sup if weekly_sup > 0 and weekly_sup < entry else low
         tp2 = monthly_low
         runner = monthly_low * 0.95
-        sl = entry * 1.10
+        # PATCH U SL - O example: entry 1.1128 + 1.5*ATR (~12%) = ~1.31 not 1.22408
+        atr_buffer = entry * (atr_1d_pct / 100 * U_SL_ATR_MULT) if atr_1d_pct else entry * 0.10
+        sl = entry + max(atr_buffer, entry * 0.10)
         if (entry - tp2) / entry * 100 < 3:
             tp2 = low
         tp2 = max(tp2, entry * 0.50)
         runner = max(runner, entry * 0.40)
         tp1 = max(tp1, entry * 0.70)
-    print(f"{sym} V900.3 MONTHLY TP - {group} {side} Entry {fmt(entry)} TP1 {fmt(tp1)} TP2 {fmt(tp2)} Runner {fmt(runner)} SL {fmt(sl)}")
+    print(f"{sym} V900.3 PATCH U TP - {group} {side} Entry {fmt(entry)} TP1 {fmt(tp1)} TP2 {fmt(tp2)} Runner {fmt(runner)} SL {fmt(sl)} ATR1D {atr_1d_pct:.1f}%")
     return tp1, tp2, runner, sl
 
 def get_low_3d(spark):
@@ -592,11 +625,16 @@ def check_active_tps(active, mexc, global_data):
         except: days = 0
         side = sig.get("side", "SHORT")
         tp1, tp2, runner, sl = sig.get("tp1",0), sig.get("tp2",0), sig.get("runner",0), sig.get("sl",0)
+        # PATCH U: TP zones - use stored zone edges if present, else +/-3%
+        tp1_lo = sig.get("tp1_lo", tp1 * 0.97 if side=="SHORT" else tp1)
+        tp1_hi = sig.get("tp1_hi", tp1 if side=="SHORT" else tp1 * 1.03)
+        tp2_lo = sig.get("tp2_lo", tp2 * 0.97 if side=="SHORT" else tp2)
+        tp2_hi = sig.get("tp2_hi", tp2 if side=="SHORT" else tp2 * 1.03)
         group = sig.get("group","Small")
         expected = EXPECTED_DAYS.get(group, "3-5 days")
         leg = sig.get("leg", 1)
         if leg == 2 and not sig.get("leg2_active"):
-            tp2_hit = (cur <= tp2) if side == "SHORT" else (cur >= tp2)
+            tp2_hit = (cur <= tp2_hi) if side == "SHORT" else (cur >= tp2_lo)
             runner_hit = (cur <= runner) if side == "SHORT" else (cur >= runner)
             if runner_hit or tp2_hit:
                 hit_label = "RUNNER HIT WITHOUT LEG 2" if runner_hit else "TP2 HIT WITHOUT LEG 2"
@@ -608,15 +646,17 @@ def check_active_tps(active, mexc, global_data):
                 continue
         if leg == 2 and not sig.get("leg2_active"):
             tp1_price = sig.get("tp1_hit_price", tp1); bounce_target = sig.get("bounce_target", 0); bounce_high = sig.get("bounce_high", 0); bounce_done = sig.get("bounce_done", False)
+            bounce_lo = sig.get("bounce_lo", bounce_target); bounce_best = sig.get("bounce_best", bounce_target)
             if side == "SHORT":
                 if cur > bounce_high: sig["bounce_high"] = cur; bounce_high = cur
-                if not bounce_done and cur >= bounce_target:
+                # PATCH U: bounce is a ZONE - wait until price enters zone, not single line
+                if not bounce_done and cur >= bounce_lo:
                     sig["bounce_done"] = True
-                    send_telegram(f"📈 <b>{sym} LEG 2 - BOUNCE REACHED</b>\nTP1 {fmt(tp1_price)} -> Bounced to {fmt(cur)}\nWait for rejection.")
+                    send_telegram(f"📈 <b>{sym} LEG 2 - BOUNCE ZONE REACHED</b>\nTP1 {fmt(tp1_price)} -> Bounced to {fmt(cur)}\nZone: {fmt(bounce_lo)} - {fmt(bounce_best)} (Best {fmt(bounce_best)})\nWait for rejection.")
                     continue
                 if bounce_done and cur <= bounce_high * (1 - LEG2_CONFIRM_PCT):
                     new_entry = cur; new_sl = round(bounce_high * 1.02, 8); new_tp1 = tp2; new_tp2 = runner; new_runner = round(sig.get("low_7d", tp2), 8)
-                    send_telegram(f"🔁 <b>LEG 2 RE-ENTRY SHORT {sym}</b>\nEntry: {fmt(new_entry)}\nSL: {fmt(new_sl)}\nTP: {fmt(new_tp2)}")
+                    send_telegram(f"🔁 <b>LEG 2 RE-ENTRY SHORT {sym}</b>\nEntry: {fmt(new_entry)}\nSL Zone: {fmt(new_sl)} (Close-Only)\nTP: {fmt(new_tp2)}")
                     sig.update({"price": new_entry, "sl": new_sl, "tp1": new_tp1, "tp2": new_tp2, "runner": new_runner, "leg": 2, "leg2_active": True, "time": now.isoformat()})
                     continue
                 if days >= MAX_ACTIVE_DAYS:
@@ -626,13 +666,13 @@ def check_active_tps(active, mexc, global_data):
                 continue
             else:
                 if cur < bounce_high or bounce_high == 0: sig["bounce_high"] = cur; bounce_high = cur
-                if not bounce_done and cur <= bounce_target:
+                if not bounce_done and cur <= bounce_lo:
                     sig["bounce_done"] = True
-                    send_telegram(f"📉 <b>{sym} LEG 2 - DIP REACHED</b>\nTP1 {fmt(tp1_price)} -> Dipped to {fmt(cur)}\nWait for hold.")
+                    send_telegram(f"📉 <b>{sym} LEG 2 - DIP ZONE REACHED</b>\nTP1 {fmt(tp1_price)} -> Dipped to {fmt(cur)}\nZone: {fmt(bounce_best)} - {fmt(bounce_lo)}\nWait for hold.")
                     continue
                 if bounce_done and cur >= bounce_high * (1 + LEG2_CONFIRM_PCT):
                     new_entry = cur; new_sl = round(bounce_high * 0.98, 8); new_tp1 = tp2; new_tp2 = runner; new_runner = round(sig.get("high_7d", tp2), 8)
-                    send_telegram(f"🔁 <b>LEG 2 RE-ENTRY LONG {sym}</b>\nEntry: {fmt(new_entry)}\nSL: {fmt(new_sl)}\nTP: {fmt(new_tp2)}")
+                    send_telegram(f"🔁 <b>LEG 2 RE-ENTRY LONG {sym}</b>\nEntry: {fmt(new_entry)}\nSL Zone: {fmt(new_sl)} (Close-Only)\nTP: {fmt(new_tp2)}")
                     sig.update({"price": new_entry, "sl": new_sl, "tp1": new_tp1, "tp2": new_tp2, "runner": new_runner, "leg": 2, "leg2_active": True, "time": now.isoformat()})
                     continue
                 if days >= MAX_ACTIVE_DAYS:
@@ -641,28 +681,39 @@ def check_active_tps(active, mexc, global_data):
                     send_telegram(f"⏰ <b>{sym} LEG 2 EXPIRED</b>\nTP1 hit, no dip in {days:.1f}d.")
                 continue
         hit = None
+        # PATCH U: SL Close-Only - wick alone does NOT hit SL, need 2 consecutive scans beyond SL
+        sl_breach = (cur >= sl) if side == "SHORT" else (cur <= sl)
+        if sl_breach and not sig.get("leg2_active") and leg != 2:
+            cnt = sig.get("sl_breach_count", 0) + 1
+            sig["sl_breach_count"] = cnt
+            if cnt < U_SL_CONFIRM_SCANS:
+                print(f"{sym} PATCH U SL WICK - breach {cnt}/{U_SL_CONFIRM_SCANS} at {fmt(cur)} vs SL {fmt(sl)} - waiting for close confirm")
+                continue
+        else:
+            sig["sl_breach_count"] = 0
+        # TP / SL detection using ZONES for TPs
         if sig.get("leg2_active"):
             if side == "SHORT":
                 if cur <= runner: hit = "RUNNER"
-                elif cur <= tp2: hit = "TP2"
-                elif cur <= tp1: hit = "TP1-LEG2"
-                elif cur >= sl: hit = "SL-LEG2"
+                elif cur <= tp2_hi: hit = "TP2"
+                elif cur <= tp1_hi: hit = "TP1-LEG2"
+                elif sl_breach and sig.get("sl_breach_count",0) >= U_SL_CONFIRM_SCANS: hit = "SL-LEG2"
             else:
                 if cur >= runner: hit = "RUNNER"
-                elif cur >= tp2: hit = "TP2"
-                elif cur >= tp1: hit = "TP1-LEG2"
-                elif cur <= sl: hit = "SL-LEG2"
+                elif cur >= tp2_lo: hit = "TP2"
+                elif cur >= tp1_lo: hit = "TP1-LEG2"
+                elif sl_breach and sig.get("sl_breach_count",0) >= U_SL_CONFIRM_SCANS: hit = "SL-LEG2"
         else:
             if side == "SHORT":
                 if cur <= runner: hit = "RUNNER"
-                elif cur <= tp2: hit = "TP2"
-                elif cur <= tp1: hit = "TP1"
-                elif cur >= sl: hit = "SL"
+                elif cur <= tp2_hi: hit = "TP2"
+                elif cur <= tp1_hi: hit = "TP1"
+                elif sl_breach and sig.get("sl_breach_count",0) >= U_SL_CONFIRM_SCANS: hit = "SL"
             else:
                 if cur >= runner: hit = "RUNNER"
-                elif cur >= tp2: hit = "TP2"
-                elif cur >= tp1: hit = "TP1"
-                elif cur <= sl: hit = "SL"
+                elif cur >= tp2_lo: hit = "TP2"
+                elif cur >= tp1_lo: hit = "TP1"
+                elif sl_breach and sig.get("sl_breach_count",0) >= U_SL_CONFIRM_SCANS: hit = "SL"
         if not hit and days >= WARNING_DAY and not sig.get("warned_5d") and not sig.get("leg2_active"):
             p_tp1, cause, next_sig, progress, p_chop, p_sl = analyze_outcome(sig, cur, days)
             pct_now = (entry - cur)/entry*100 if side == "SHORT" else (cur - entry)/entry*100
@@ -679,14 +730,17 @@ def check_active_tps(active, mexc, global_data):
                     history.append(record); save_json(HISTORY_FILE, history); to_remove.append(sym)
                     continue
                 pct = (entry - cur)/entry*100 if side == "SHORT" else (cur - entry)/entry*100
+                # PATCH U: Fib bounce zone, not 12% fixed
                 if side == "SHORT":
-                    bounce_target = round(cur * (1 + LEG2_BOUNCE_PCT), 8)
-                    bounce_msg = f"Wait for bounce to {fmt(bounce_target)} then re-enter to TP2 {fmt(tp2)}"
+                    b_lo, b_best, _rng = calc_fib_bounce(entry, cur, "SHORT")
+                    bounce_msg = f"SELL HALF - Wait for bounce zone {fmt(b_lo)} - {fmt(b_best)} (Best {fmt(b_best)}) then re-enter to TP2 Zone {fmt(tp2_lo)} - {fmt(tp2_hi)}"
+                    bounce_target = b_best
                 else:
-                    bounce_target = round(cur * (1 - LEG2_BOUNCE_PCT), 8)
-                    bounce_msg = f"Wait for dip to {fmt(bounce_target)} then re-enter to TP2 {fmt(tp2)}"
+                    b_lo, b_best, _rng = calc_fib_bounce(entry, cur, "LONG")
+                    bounce_msg = f"SELL HALF - Wait for dip zone {fmt(b_lo)} - {fmt(b_best)} (Best {fmt(b_lo)}) then re-enter to TP2 Zone {fmt(tp2_lo)} - {fmt(tp2_hi)}"
+                    bounce_target = b_lo
                 send_telegram(f"✅ <b>{sym} TP1 HIT - SELL HALF</b>\nEntry: {fmt(entry)} -> Now: {fmt(cur)}\nProfit: {pct:+.1f}%\n{bounce_msg}")
-                sig.update({"leg": 2, "tp1_hit_price": cur, "bounce_target": bounce_target, "bounce_high": cur, "bounce_done": False, "leg2_active": False, "warned_5d": False, "time": now.isoformat(), "sl": entry})
+                sig.update({"leg": 2, "tp1_hit_price": cur, "bounce_target": bounce_target, "bounce_lo": b_lo, "bounce_best": b_best, "bounce_high": cur, "bounce_done": False, "leg2_active": False, "warned_5d": False, "time": now.isoformat(), "sl": entry, "sl_breach_count": 0})
                 continue
             record = {"sym": sym, "side": side, "group": group, "entry": entry, "exit_price": cur, "hit": hit, "time_in": sig.get("time"), "time_out": now.isoformat(), "days_taken": round(days, 2), "expected_days": expected, "tp1": tp1, "tp2": tp2, "runner": runner, "sl": sl}
             history.append(record); save_json(HISTORY_FILE, history); to_remove.append(sym)
@@ -696,7 +750,7 @@ def check_active_tps(active, mexc, global_data):
                 send_telegram(f"⏰ <b>{sym} EXPIRED</b>\nEntry: {fmt(entry)} -> Now: {fmt(cur)}\nResult: {pct:+.1f}%{tracker_msg}")
             elif hit in ("SL", "SL-LEG2"):
                 tracker_msg = update_tracker(sym, side, group, pct, hit)
-                send_telegram(f"🛑 <b>{sym} SL HIT</b>\nEntry: {fmt(entry)} -> Now: {fmt(cur)}\nLoss: {pct:+.1f}%{tracker_msg}")
+                send_telegram(f"🛑 <b>{sym} SL HIT (Close-Confirmed)</b>\nEntry: {fmt(entry)} -> Now: {fmt(cur)}\nLoss: {pct:+.1f}%{tracker_msg}")
             else:
                 tracker_msg = update_tracker(sym, side, group, pct, hit)
                 send_telegram(f"✅ <b>{sym} {hit} HIT</b>\nEntry: {fmt(entry)} -> Now: {fmt(cur)}\nProfit: {pct:+.1f}%{tracker_msg}")
@@ -785,14 +839,22 @@ def run_once():
         weeks_count = 0
         print(f"{sym} PATCH S MONSTER - {pred['level_name']} {fmt(pred['level'])} -> {side} to {pred['target_name']} | ATR3d {atr_pct:.1f}% Max1d {max_1d:.0f}% Move7d {move_7d:+.0f}% | Pump {pump_pct:.1f}% Pos {position_pct:.1f}% | VolScore {vol_score:.2f}")
         entry_price = price_exec; entry_high = round(price_exec * 1.02, 8); entry_low = round(price_exec * 0.98, 8); valid_until = now + timedelta(hours=1)
-        tp1, tp2, runner, sl = get_tps_range(side, high_7d, low_7d, ret2, entry_price, sym=sym, group=group, monthly_high=monthly_high, monthly_low=monthly_low, weekly_highs=weekly_highs, weekly_lows=weekly_lows)
+        # PATCH U: ATR 1D for SL buffer
+        atr_1d = calc_atr_pct(daily, 1) if daily else atr_pct
+        if atr_1d == 0:
+            atr_1d = atr_pct
+        tp1, tp2, runner, sl = get_tps_range(side, high_7d, low_7d, ret2, entry_price, sym=sym, group=group, monthly_high=monthly_high, monthly_low=monthly_low, weekly_highs=weekly_highs, weekly_lows=weekly_lows, atr_1d_pct=atr_1d)
         tp1, tp2, runner, sl = round(tp1, 8), round(tp2, 8), round(runner, 8), round(sl, 8)
         if side == "LONG" and tp1 <= entry_price:
             print(f"{sym} SKIP - TP1 ALREADY PASSED"); continue
         if side == "SHORT" and tp1 >= entry_price:
             print(f"{sym} SKIP - TP1 ALREADY PASSED"); continue
         emoji = "🔴" if side == "SHORT" else "🟢"
-        candidates.append({"sym": sym, "side": side, "mode": "MONTHLY", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "tp1": tp1, "tp2": tp2, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']} | MONSTER ATR3d {atr_pct:.0f}% Max1d {max_1d:.0f}% Move7d {move_7d:+.0f}%", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"], "weeks_count": weeks_count})
+        # PATCH U: TP zones
+        tp1_lo, tp1_hi = calc_zone(tp1, atr_1d)
+        tp2_lo, tp2_hi = calc_zone(tp2, atr_1d)
+        sl_lo, sl_hi = calc_zone(sl, atr_1d)
+        candidates.append({"sym": sym, "side": side, "mode": "MONTHLY", "price": entry_price, "entry_high": entry_high, "entry_low": entry_low, "valid_until": valid_until, "cap_at_low": cap_at_low, "cap_now": cap_now, "group": group, "low_7d": low_7d, "high_7d": high_7d, "sl": sl, "sl_lo": sl_lo, "sl_hi": sl_hi, "tp1": tp1, "tp1_lo": tp1_lo, "tp1_hi": tp1_hi, "tp2": tp2, "tp2_lo": tp2_lo, "tp2_hi": tp2_hi, "runner": runner, "reason": f"{pred['level_name']} -> {pred['target_name']} | MONSTER ATR3d {atr_pct:.0f}% Max1d {max_1d:.0f}% Move7d {move_7d:+.0f}%", "emoji": emoji, "vol": max(global_vol, vol_local), "expected_shed": expected_shed, "ret2": ret2, "tp1_only": False, "weekly_lows": weekly_lows, "mw_source": mw["source"], "pred": pred, "vol_score": vol_score, "level_name": pred["level_name"], "target_name": pred["target_name"], "weeks_count": weeks_count, "atr_1d": atr_1d})
     if candidates:
         long_cands = sorted([c for c in candidates if c["side"] == "LONG"], key=lambda x: x["vol_score"], reverse=True)
         short_cands = sorted([c for c in candidates if c["side"] == "SHORT"], key=lambda x: x["vol_score"], reverse=True)
@@ -804,14 +866,13 @@ def run_once():
                 print(f"SKIPPED - {c['sym']} {c['side']} VolScore {c['vol_score']:.2f} - no slot / weaker")
         for best in top_signals:
             sym = best["sym"]
-            # PATCH T: Double-check right before sending - if already active or sent recently, skip
             if sym in active:
                 print(f"{sym} SKIP - PATCH T - Already active at send time")
                 continue
             if was_sent_recently(sym):
                 continue
             pred = best["pred"]
-            signal = {"sym": sym, "side": best["side"], "price": best["price"], "entry_high": best["entry_high"], "entry_low": best["entry_low"], "valid_until": best["valid_until"].isoformat(), "cap_at_low": best["cap_at_low"], "group": best["group"], "low_7d": best["low_7d"], "high_7d": best["high_7d"], "sl": best["sl"], "tp1": best["tp1"], "tp2": best["tp2"], "runner": best["runner"], "reason": best["reason"], "time": now.isoformat(), "warned_5d": False, "leg": 1, "leg2_active": False, "tp1_only": False, "mw_source": best["mw_source"]}
+            signal = {"sym": sym, "side": best["side"], "price": best["price"], "entry_high": best["entry_high"], "entry_low": best["entry_low"], "valid_until": best["valid_until"].isoformat(), "cap_at_low": best["cap_at_low"], "group": best["group"], "low_7d": best["low_7d"], "high_7d": best["high_7d"], "sl": best["sl"], "sl_lo": best["sl_lo"], "sl_hi": best["sl_hi"], "tp1": best["tp1"], "tp1_lo": best["tp1_lo"], "tp1_hi": best["tp1_hi"], "tp2": best["tp2"], "tp2_lo": best["tp2_lo"], "tp2_hi": best["tp2_hi"], "runner": best["runner"], "reason": best["reason"], "time": now.isoformat(), "warned_5d": False, "leg": 1, "leg2_active": False, "tp1_only": False, "mw_source": best["mw_source"], "sl_breach_count": 0, "atr_1d": best["atr_1d"]}
             active[sym] = signal
             mark_sent(sym)
             if best["side"] == "SHORT":
@@ -822,13 +883,16 @@ def run_once():
                 why = f"{best['level_name']}, going up. MONSTER at Bottom - ready to pump. {best['reason']}"
                 overall = f"Target: {best['target_name']}."
                 label = "MONTHLY"
+            # PATCH U Telegram format - zones
             msg = (f"{best['emoji']} <b>{best['side']} {sym} - {label}</b>\n"
                    f"Entry: {fmt(best['price'])}\n"
-                   f"SL: {fmt(best['sl'])}\n"
-                   f"TP: {fmt(best['tp2'])}\n"
+                   f"SL Zone: {fmt(best['sl_lo'])} - {fmt(best['sl_hi'])} (Close-Only, Wick-Proof)\n"
+                   f"TP1 Zone: {fmt(best['tp1_lo'])} - {fmt(best['tp1_hi'])} (Sell 50%)\n"
+                   f"TP2 Zone: {fmt(best['tp2_lo'])} - {fmt(best['tp2_hi'])} (Sell 30%)\n"
+                   f"TP3 / Runner: {fmt(best['runner'])} (Sell 20%)\n"
                    f"\n{why}\n{overall}")
             send_telegram(msg)
-            print(f"{sym} {best['side']} - SENT - MONTHLY MONSTER - VolScore {best['vol_score']:.2f}")
+            print(f"{sym} {best['side']} - SENT - MONTHLY MONSTER PATCH U - VolScore {best['vol_score']:.2f}")
     save_json(ACTIVE_FILE, active)
     print(f"Done - Active: {len(active)}")
 
