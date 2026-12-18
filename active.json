@@ -33,16 +33,20 @@
     "group": "Small",
     "low_7d": 0.5658275829051019,
     "high_7d": 1.2144150705015297,
-    "sl": 1.22408,
+    "sl": 1.1128,
     "tp1": 0.77896,
     "tp2": 0.5564,
     "runner": 0.44512,
     "reason": "Monthly Resistance -> Monthly Support | MONSTER ATR3d 37% Max1d 115% Move7d +72%",
-    "time": "2026-12-18T00:03:14.160194+03:00",
+    "time": "2026-12-18T13:00:35.543017+03:00",
     "warned_5d": false,
-    "leg": 1,
+    "leg": 2,
     "leg2_active": false,
     "tp1_only": false,
-    "mw_source": "MEXC-PERPS"
+    "mw_source": "MEXC-PERPS",
+    "tp1_hit_price": 0.663,
+    "bounce_target": 0.74256,
+    "bounce_high": 0.663,
+    "bounce_done": false
   }
 }
