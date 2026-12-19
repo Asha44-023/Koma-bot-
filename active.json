@@ -1,1 +1,33 @@
-{}
+{
+  "INIT": {
+    "sym": "INIT",
+    "side": "SHORT",
+    "price": 0.26703,
+    "entry_high": 0.2723706,
+    "entry_low": 0.2616894,
+    "valid_until": "2026-12-20T02:31:36.166835+03:00",
+    "cap_at_low": 24976846.872404847,
+    "group": "Small",
+    "low_7d": 0.11269016248222252,
+    "high_7d": 0.35809023461771894,
+    "sl": 0.373842,
+    "sl_lo": 0.32159643359477613,
+    "sl_hi": 0.4260875664052239,
+    "tp1": 0.186921,
+    "tp1_lo": 0.16079821679738807,
+    "tp1_hi": 0.21304378320261194,
+    "tp2": 0.133515,
+    "tp2_lo": 0.11485586914099147,
+    "tp2_hi": 0.15217413085900852,
+    "runner": 0.106812,
+    "reason": "Monthly Resistance -> Monthly Support | MONSTER ATR3d 34% Max1d 130% Move7d +79%",
+    "time": "2026-12-20T01:31:36.166835+03:00",
+    "warned_5d": false,
+    "leg": 1,
+    "leg2_active": false,
+    "tp1_only": false,
+    "mw_source": "MEXC-PERPS",
+    "sl_breach_count": 0,
+    "atr_1d": 55.90122715502683
+  }
+}
