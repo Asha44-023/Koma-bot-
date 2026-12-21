@@ -33,7 +33,7 @@
     "bounce_target": 0.22381944,
     "bounce_lo": 0.21361112,
     "bounce_best": 0.22381944,
-    "bounce_high": 0.23217,
+    "bounce_high": 0.24656,
     "bounce_done": true
   },
   "CLO": {
@@ -70,7 +70,7 @@
     "bounce_target": 0.04295046,
     "bounce_lo": 0.040829080000000004,
     "bounce_best": 0.04295046,
-    "bounce_high": 0.0374,
+    "bounce_high": 0.03773,
     "bounce_done": false
   },
   "JELLYJELLY": {
