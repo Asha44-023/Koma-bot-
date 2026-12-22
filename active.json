@@ -33,8 +33,8 @@
     "bounce_target": 0.04295046,
     "bounce_lo": 0.040829080000000004,
     "bounce_best": 0.04295046,
-    "bounce_high": 0.03778,
-    "bounce_done": false
+    "bounce_high": 0.04178,
+    "bounce_done": true
   },
   "JELLYJELLY": {
     "sym": "JELLYJELLY",
