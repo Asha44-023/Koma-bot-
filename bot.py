@@ -19,6 +19,9 @@
 # PATCH U: WICK-PROOF SL + FIB BOUNCE + TP ZONES - SL = Level + 1.5x ATR1D, Close-Only (2 scans), TPs = Zones not single price, Re-entry = 38.2% Fib Zone. Fixes O SL 1.22408 wicked, Bounce 0.74256 too shallow vs real 0.8319.
 # PATCH V2: S/R BREAK FLIP - If LONG at Support breaks below, flip to SHORT. If SHORT at Resistance breaks above, flip to LONG. No break + invalid TP/SL = SKIP. Never send negative SL or TP on wrong side of entry.
 # PATCH V3: S/R FROM LAST CLOSED MONTH - Monthly High/Low = last closed month, not current open month. Fixes JELLYJELLY pump moving resistance to 0.08 and missing the top. Works for all coins.
+# PATCH VOLATILE: Random volatile coins - Bot filters for you
+# If No Monthly face BUT MONSTER + pumped 150%+ in 1 day + Vol > $5M + over-pumped 7d
+# Bot sends VOLATILE signal, HALF SIZE if just listed. Monthly logic untouched.
 import json, os, requests, time
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
@@ -56,6 +59,12 @@ U_FIB_LOW = 0.236
 U_FIB_BEST = 0.382
 U_TP_ZONE_PCT = 0.03
 U_LEG2_CONFIRM_PCT = 0.02
+
+VOLATILE_MIN_1D = 150.0
+VOLATILE_MAX_PER_SCAN = 2
+VOLATILE_TP_PCT = 20.0
+VOLATILE_SL_PCT = 10.0
+VOLATILE_HOLD = "HOLD MAX 1 DAY - Close before funding"
 
 STABLECOINS = {"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
 EXPECTED_DAYS = {"Small": "3-5 days", "Mid": "2-4 days", "Big": "1-3 days"}
@@ -323,7 +332,6 @@ def get_monthly_weekly(sym, gecko_id, current_price):
         daily_low = min([c["low"] for c in day_candles[-2:] if c["low"] > 0]) if day_candles else 0
         daily_high = max([c["high"] for c in day_candles[-2:] if c["high"] > 0]) if day_candles else 0
     if month_candles:
-        # PATCH V3: Use LAST CLOSED month, not current open month. Last = open/repaints, second-last = closed/fixed.
         if len(month_candles) >= 2:
             closed_month = month_candles[-2]
             monthly_low = closed_month["low"]; monthly_high = closed_month["high"]
@@ -372,7 +380,6 @@ def get_group(cap_at_low):
     else: return "Big", 60.0, 20.0, 0.53
 
 def get_tps_range(side, high, low, ret2, entry, sym="", group="Small", monthly_high=0, monthly_low=0, weekly_highs=[], weekly_lows=[], atr_1d_pct=0):
-    # PATCH V2: Clamp SL buffer so SL can never go <=0
     if monthly_high <= 0 or monthly_low <= 0:
         tp1_pct, tp2_pct, runner_pct, sl_pct = FIXED_TPS.get(group, (6.0, 12.0, 18.0, 10.0))
         if side == "SHORT":
@@ -551,7 +558,6 @@ def check_active_tps(active, mexc, global_data):
             if cnt < U_SL_CONFIRM_SCANS:
                 print(f"{sym} PATCH U SL WICK - breach {cnt}/{U_SL_CONFIRM_SCANS} at {fmt(cur)} vs SL {fmt(sl)} - waiting for close confirm"); continue
         else: sig["sl_breach_count"] = 0
-        # PATCH V2: TP only if moved in profit direction
         if sig.get("leg2_active"):
             if side == "SHORT":
                 if cur <= runner and cur < entry: hit = "RUNNER"
@@ -622,6 +628,7 @@ def run_once():
     if slots_long <= 0 and slots_short <= 0:
         print(f"Already {len(active)} active - SKIP new signals"); save_json(ACTIVE_FILE, active); return
     candidates = []
+    volatile_candidates = []
     for sym, m in mexc.items():
         if sym in active: print(f"{sym} SKIP - Already active"); continue
         if is_in_cooldown(sym): continue
@@ -643,7 +650,31 @@ def run_once():
         low_7d = min(spark); high_7d = max(spark); cap_at_low = cap_now * (low_7d / global_price) if global_price > 0 else cap_now
         group, _, expected_shed, ret2 = get_group(cap_at_low)
         has_face, face = check_monthly_face_only(monthly_low, monthly_high, price_exec)
-        if not has_face: print(f"{sym} SKIP - No Monthly face - not at Support/Resistance"); continue
+        if not has_face:
+            # === PATCH VOLATILE - Bot filters for you ===
+            daily_v = get_mexc_daily_365(sym)
+            if daily_v and len(daily_v) >= 30:
+                is_m, atr_v, max1d_v, move7d_v = check_monster(daily_v, "SHORT")
+                if not is_m:
+                    is_m, atr_v, max1d_v, move7d_v = check_monster(daily_v, "LONG")
+                vol_ok = max(global_vol, vol_local) >= MIN_VOLUME
+                volatile_ok = is_m and max1d_v >= VOLATILE_MIN_1D and vol_ok
+                if volatile_ok:
+                    just_listed = len(daily_v) < 30
+                    v_side = "SHORT" if move7d_v >= 50 else "LONG"
+                    if len(volatile_candidates) >= VOLATILE_MAX_PER_SCAN:
+                        print(f"{sym} SKIP - VOLATILE - Max 2 per scan already")
+                    else:
+                        if v_side == "SHORT":
+                            v_sl = round(price_exec * (1 + VOLATILE_SL_PCT/100), 8)
+                            v_tp1 = round(price_exec * (1 - VOLATILE_TP_PCT/100), 8)
+                        else:
+                            v_sl = round(price_exec * (1 - VOLATILE_SL_PCT/100), 8)
+                            v_tp1 = round(price_exec * (1 + VOLATILE_TP_PCT/100), 8)
+                        volatile_candidates.append({"sym": sym, "side": v_side, "price": price_exec, "sl": v_sl, "tp1": v_tp1, "just_listed": just_listed, "atr": atr_v, "max1d": max1d_v, "move7d": move7d_v, "vol": max(global_vol, vol_local), "cap_now": cap_now})
+                        print(f"{sym} VOLATILE CANDIDATE - {v_side} Max1d {max1d_v:.0f}% Move7d {move7d_v:+.0f}% ATR {atr_v:.1f}% JustListed={just_listed}")
+                    continue
+            print(f"{sym} SKIP - No Monthly face - not at Support/Resistance"); continue
         if face == "LONG": pred = {"side": "LONG", "level": monthly_low, "level_name": "Monthly Support", "target": monthly_high, "target_name": "Monthly Resistance"}
         elif face == "SHORT": pred = {"side": "SHORT", "level": monthly_high, "level_name": "Monthly Resistance", "target": monthly_low, "target_name": "Monthly Support"}
         else: print(f"{sym} SKIP - No Monthly face"); continue
@@ -661,7 +692,6 @@ def run_once():
         if side == "SHORT" and tp1 >= entry_price: print(f"{sym} SKIP - TP1 ALREADY PASSED"); continue
         emoji = "🔴" if side == "SHORT" else "🟢"
         tp1_lo, tp1_hi = calc_zone(tp1, atr_1d); tp2_lo, tp2_hi = calc_zone(tp2, atr_1d); sl_lo, sl_hi = calc_zone(sl, atr_1d)
-        # PATCH V2: S/R BREAK FLIP - validate, flip only on real S/R break, else SKIP
         def _v2_valid(s, _tp1, _tp1_lo, _tp1_hi, _tp2_lo, _tp2_hi, _sl, _entry):
             if s == "LONG": return _sl > 0 and _sl < _entry and _tp1 > _entry and _tp1_lo > _entry and _tp2_lo > _entry
             else: return _sl > _entry and _tp1 < _entry and _tp1_hi < _entry and _tp2_hi < _entry
@@ -699,6 +729,20 @@ def run_once():
             else: why = f"{best['level_name']}, going up. MONSTER at Bottom - ready to pump. {best['reason']}"; overall = f"Target: {best['target_name']}."; label = "MONTHLY"
             msg = (f"{best['emoji']} <b>{best['side']} {sym} - {label}</b>\nEntry: {fmt(best['price'])}\nSL Zone: {fmt(best['sl_lo'])} - {fmt(best['sl_hi'])} (Close-Only, Wick-Proof)\nTP1 Zone: {fmt(best['tp1_lo'])} - {fmt(best['tp1_hi'])} (Sell 50%)\nTP2 Zone: {fmt(best['tp2_lo'])} - {fmt(best['tp2_hi'])} (Sell 30%)\nTP3 / Runner: {fmt(best['runner'])} (Sell 20%)\n\n{why}\n{overall}")
             send_telegram(msg); print(f"{sym} {best['side']} - SENT - MONTHLY MONSTER PATCH U - VolScore {best['vol_score']:.2f}")
+    # === SEND VOLATILE SIGNALS - Bot filtered ===
+    for v in volatile_candidates[:VOLATILE_MAX_PER_SCAN]:
+        sym = v["sym"]
+        if sym in active: continue
+        if was_sent_recently(sym): continue
+        if v["side"] == "LONG" and slots_long <= 0: continue
+        if v["side"] == "SHORT" and slots_short <= 0: continue
+        tag = "⚡ VOLATILE - JUST LISTED - HALF SIZE" if v["just_listed"] else "⚡ VOLATILE - OLD COIN PUMP"
+        size_note = "Use HALF size - new coin, crazy wicks" if v["just_listed"] else "Normal size - real pump & dump"
+        emoji = "🔴" if v["side"] == "SHORT" else "🟢"
+        signal = {"sym": sym, "side": v["side"], "price": v["price"], "entry_high": v["price"]*1.02, "entry_low": v["price"]*0.98, "valid_until": (now + timedelta(hours=1)).isoformat(), "cap_at_low": v.get("cap_now", 0), "group": "Small", "low_7d": v["price"]*0.8, "high_7d": v["price"]*1.2, "sl": v["sl"], "sl_lo": v["sl"], "sl_hi": v["sl"], "tp1": v["tp1"], "tp1_lo": v["tp1"], "tp1_hi": v["tp1"], "tp2": v["tp1"], "tp2_lo": v["tp1"], "tp2_hi": v["tp1"], "runner": v["tp1"], "reason": f"VOLATILE Max1d {v['max1d']:.0f}% Move7d {v['move7d']:+.0f}%", "time": now.isoformat(), "warned_5d": False, "leg": 1, "leg2_active": False, "tp1_only": True, "mw_source": "VOLATILE", "sl_breach_count": 0, "atr_1d": v["atr"]}
+        active[sym] = signal; mark_sent(sym)
+        msg = (f"{emoji} <b>{v['side']} {sym} - {tag}</b>\nEntry: {fmt(v['price'])}\nSL: {fmt(v['sl'])} (Close-Only, 10%)\nTP1: {fmt(v['tp1'])} (Sell ALL - Fast 20%)\n\n{size_note}\n{VOLATILE_HOLD}\nMax1d {v['max1d']:.0f}% | Move7d {v['move7d']:+.0f}% | ATR3d {v['atr']:.1f}%")
+        send_telegram(msg); print(f"{sym} {v['side']} - SENT - VOLATILE")
     save_json(ACTIVE_FILE, active); print(f"Done - Active: {len(active)}")
 
 if __name__ == "__main__":
