@@ -58,7 +58,7 @@
     "leg2_active": false,
     "tp1_only": true,
     "mw_source": "VOLATILE",
-    "sl_breach_count": 0,
+    "sl_breach_count": 1,
     "atr_1d": 43.446352561279916
   },
   "JELLYJELLY": {
