@@ -1,6 +1,6 @@
 # V900.3 FINAL PATCH W LIQUIDITY GRAB STRUCTURE FILL CHOP TWO WAYS
 import json, os, requests
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo("Africa/Nairobi"); UTC=timezone.utc
 ACTIVE_FILE="active.json"; HISTORY_FILE="movers_history.json"; TRACKER_FILE="tracker.json"; SENT_FILE="sent.json"
@@ -109,7 +109,8 @@ def analyze_patch_w(sym,daily,ml,mh,price,face):
     cycle="SAME DAY" if avg<=1.5 else "MULTI DAY"
     days_in=len(daily)-1-points[-1][0] if points else 0
     timing=20 if days_in>=avg*0.8 else int(20*days_in/max(avg,1))
-    score=zone+liq_score+fill+timing+min(10,len(points)*2)
+    cons=min(10,len(points)*2)
+    score=zone+liq_score+fill+timing+cons
     hourly=get_mexc_kline(sym,"Min60",1000); peak=-1; eta=999
     if hourly:
         hours=[]
@@ -119,7 +120,7 @@ def analyze_patch_w(sym,daily,ml,mh,price,face):
         if hours:
             peak=max(set(hours),key=hours.count); eta=(peak-datetime.now(TZ).hour)%24
             if eta<=3: score=min(100,score+5)
-    print(sym,"PATCH W",score,cycle,"peakEAT",peak,"eta",eta,"tp1",fmt(tp1) if tp1 else 0)
+    print(sym,face,"price",fmt(price),"ml",fmt(ml),"mh",fmt(mh),"dist",round(dist,1),"PATCH W",score,"zone",zone,"liq",liq_score,"fill",fill,"timing",timing,"cons",cons,cycle,"avg",round(avg,1),"days_in",days_in,"peakEAT",peak,"eta",eta,"tp1",fmt(tp1) if tp1 else 0,"tp_pct",round(abs(tp1-price)/price*100,1) if tp1 else 0)
     return score,cycle,peak,eta,tp1,tp2,runner
 def get_global():
     out={}
@@ -206,13 +207,12 @@ def run_once():
         if near_low and near_high: continue
         daily=get_mexc_kline(sym,"Day1",1000)
         if not near_low and not near_high:
-            is_m,atr,max1d,move7=check_monster(daily,"SHORT")
-            side="SHORT"
+            is_m,atr,max1d,move7=check_monster(daily,"SHORT"); side="SHORT"
             if not is_m:
                 is_m,atr,max1d,move7=check_monster(daily,"LONG"); side="LONG"
             if is_m and max1d>=VOLATILE_MIN_1D and len(volatile)<VOLATILE_MAX_PER_SCAN:
                 score,cycle,peak,eta,tp1,tp2,runner=analyze_patch_w(sym,daily,ml,mh,price,side)
-                if tp1 and score>=55:
+                if tp1 and score>=60:
                     sl=price*1.10 if side=="SHORT" else price*0.90
                     volatile.append({"sym":sym,"side":side,"price":price,"tp1":tp1,"tp2":tp2,"runner":runner,"sl":sl,"score":score,"cycle":cycle,"peak":peak,"eta":eta,"label":"VOLATILE"})
             continue
@@ -221,11 +221,11 @@ def run_once():
         if not is_m: continue
         score,cycle,peak,eta,tp1,tp2,runner=analyze_patch_w(sym,daily,ml,mh,price,face)
         if score<55 or not tp1: continue
-        if score<70 and eta<=3:
+        if score<60 and eta<=6:
             zone=f"{fmt(mh*0.99)} - {fmt(mh*1.01)}" if side=="SHORT" else f"{fmt(ml*0.99)} - {fmt(ml*1.01)}"
             send_telegram(f"👀 <b>WATCH AHEAD {side} {sym}</b>\nLiquidity grab {peak}:00 EAT in {eta}h\nLimit zone {zone}\nChop TP1 fill {fmt(tp1)}\nCycle {cycle} Score {score}")
             continue
-        if score<70: continue
+        if score<60: continue
         atr1=calc_atr_pct(daily,1) or atr
         buffer=min(max(price*0.10,price*atr1/100*1.5),price*0.40)
         sl=price+buffer if side=="SHORT" else max(price-buffer,price*0.05)
