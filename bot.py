@@ -1,12 +1,12 @@
-# V900.3 SR PUMP DUMP TOP5 CONCISE FIXED TIMING
+# V900.3 ACTIVE5 WATCHLIST PAPER TP SL PROMOTION NO FLOOD
 import json, os, requests, statistics
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo("Africa/Nairobi"); UTC=timezone.utc
-ACTIVE_FILE="active.json"; HISTORY_FILE="movers_history.json"; TRACKER_FILE="tracker.json"; SENT_FILE="sent.json"
+ACTIVE_FILE="active.json"; WATCH_FILE="watchlist.json"; HISTORY_FILE="movers_history.json"; TRACKER_FILE="tracker.json"; SENT_FILE="sent.json"
 TELEGRAM_TOKEN=os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN")
 TELEGRAM_CHAT_ID=os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_BOT_CHAT_ID") or os.getenv("CHAT_ID")
-MAX_ACTIVE_DAYS=3; MAX_LONG=5; MAX_SHORT=5; SCAN_TOP=120
+MAX_ACTIVE=5; MAX_WATCH=10; MAX_ACTIVE_DAYS=3; SCAN_TOP=120
 STABLECOINS={"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
 def load_json(p,d):
     try:
@@ -28,16 +28,6 @@ def session_name(h):
     if 11<=h<17: return "London"
     if 17<=h<24: return "NewYork"
     return "Late"
-def was_sent_recently(sym):
-    s=load_json(SENT_FILE,{}); ts=s.get(sym)
-    if not ts: return False
-    try:
-        t=datetime.fromisoformat(str(ts).replace("Z","+00:00"))
-        if t.tzinfo is None: t=t.replace(tzinfo=TZ)
-        return (datetime.now(TZ)-t).total_seconds()<3600
-    except: return False
-def mark_sent(sym):
-    s=load_json(SENT_FILE,{}); s[sym]=datetime.now(TZ).isoformat(); save_json(SENT_FILE,s)
 def get_kline(sym,interval,limit=1000):
     try:
         r=requests.get(f"https://contract.mexc.com/api/v1/contract/kline/{sym}_USDT?interval={interval}&limit={limit}",timeout=10,headers={"User-Agent":"Mozilla/5.0"}).json()
@@ -126,18 +116,15 @@ def analyze(sym,daily,monthly,ml,mh,price):
     med_pump=statistics.median(pump_days); med_dump=statistics.median(dump_days)
     med_pump_pct=statistics.median(pump_pct[-6:]) if pump_pct else 5
     med_dump_pct=statistics.median(dump_pct[-6:]) if dump_pct else 5
-    last_type=pts[-1][1]; days_in=len(hist)-1-pts[-1][0]
-    now_state="Pump" if last_type=="T" else "Dump"
+    days_in=len(hist)-1-pts[-1][0]
+    now_state="Pump" if pts[-1][1]=="T" else "Dump"
     expected=med_pump if now_state=="Pump" else med_dump
-    remain_raw=round(expected-days_in,1)
-    remain=max(0,remain_raw); overdue=max(0,round(days_in-expected,1))
+    remain=max(0,round(expected-days_in,1)); overdue=max(0,round(days_in-expected,1))
     support,resistance=sr_levels(daily,monthly,price)
     gaps_below,gaps_above=gap_levels(hist,price)
     sup_dist=(price-support[0][0])/price*100 if support else 999
     res_dist=(resistance[0][0]-price)/price*100 if resistance else 999
-    # side must align: Pump ending -> SHORT at resistance, Dump ending -> LONG at support
-    if now_state=="Pump": side="SHORT"
-    else: side="LONG"
+    side="SHORT" if now_state=="Pump" else "LONG"
     if side=="LONG":
         cand=[x for x in gaps_above if price*1.05<x<=price*1.35] or [x for x,n in resistance if price*1.05<x<=price*1.35]
         tp1=cand[0] if cand else 0; tp_pct=(tp1-price)/price*100 if tp1 else 0
@@ -149,13 +136,10 @@ def analyze(sym,daily,monthly,ml,mh,price):
         level=resistance[0][0] if resistance else mh; level_dist=res_dist; level_name="Resistance"
         exp_move=min(50,med_dump_pct*max(remain,1))
     if not tp1: return None
-    reachable=exp_move>=tp_pct*0.7
-    regular=max(pump_days)-min(pump_days)<=4 and max(dump_days)-min(dump_days)<=4
     score=0
     if level_dist<=8: score+=35
     elif level_dist<=15: score+=25
     elif level_dist<=25: score+=10
-    # timing: remain 0-1 and overdue 0-1 best, overdue >2 penalty
     if overdue<=1 and remain<=1: score+=25
     elif remain<=2 and overdue==0: score+=15
     elif remain<=3 and overdue==0: score+=5
@@ -163,8 +147,8 @@ def analyze(sym,daily,monthly,ml,mh,price):
     elif overdue>1: score-=10
     if 10<=tp_pct<=25: score+=25
     elif tp_pct<=35: score+=15
-    if reachable: score+=10
-    if regular: score+=5
+    if exp_move>=tp_pct*0.7: score+=10
+    if max(pump_days)-min(pump_days)<=4 and max(dump_days)-min(dump_days)<=4: score+=5
     sess=(-1,"NoClear",0)
     if score>=40:
         peak_info,trough_info=session_stats(sym)
@@ -213,15 +197,14 @@ def monthly_data(sym):
     if len(m)>=2: return m,m[-2]["low"],m[-2]["high"]
     if m: return m,m[-1]["low"],m[-1]["high"]
     return [],0,0
-def update_tracker(sym,side,pct,hit):
-    t=load_json(TRACKER_FILE,{"wins":0,"losses":0,"total_pnl_pct":0.0})
-    t["wins" if pct>=0 else "losses"]+=1
-    t["total_pnl_pct"]=round(t.get("total_pnl_pct",0)+pct,2); save_json(TRACKER_FILE,t)
-    total=t["wins"]+t["losses"]; wr=t["wins"]/total*100 if total else 0
-    return f"\nRecord {t['wins']}W {t['losses']}L Win {wr:.0f}% Total {t['total_pnl_pct']:+.1f}%"
-def check_active(active,prices):
-    hist=load_json(HISTORY_FILE,[]); now=datetime.now(TZ); remove=[]
-    for sym,sig in list(active.items()):
+def tracker_update(key,pct):
+    t=load_json(TRACKER_FILE,{"active_wins":0,"active_losses":0,"watch_wins":0,"watch_losses":0,"total_pnl_pct":0.0})
+    t[key+"_wins" if pct>=0 else key+"_losses"]=t.get(key+"_wins" if pct>=0 else key+"_losses",0)+1
+    if key=="active": t["total_pnl_pct"]=round(t.get("total_pnl_pct",0)+pct,2)
+    save_json(TRACKER_FILE,t); return t
+def check_book(book,prices,label,send_close):
+    now=datetime.now(TZ); remove=[]; closed=[]
+    for sym,sig in list(book.items()):
         if sym not in prices: continue
         cur=prices[sym]["price"]; entry=sig["price"]; side=sig["side"]
         try:
@@ -238,18 +221,25 @@ def check_active(active,prices):
         hit="TP1" if tp_hit else "SL" if sl_hit and sig.get("sl_count",0)>=2 else "EXPIRED" if days>=MAX_ACTIVE_DAYS else None
         if hit:
             pct=(entry-cur)/entry*100 if side=="SHORT" else (cur-entry)/entry*100
-            send_telegram(f"{'✅' if hit=='TP1' else '🛑' if hit=='SL' else '⏰'} <b>{sym} {hit} CLOSE ALL</b>\nEntry {fmt(entry)} Now {fmt(cur)}\nResult {pct:+.1f}%{update_tracker(sym,side,pct,hit)}")
-            hist.append({"sym":sym,"side":side,"hit":hit,"time_out":now.isoformat()}); save_json(HISTORY_FILE,hist); remove.append(sym)
-    for s in remove: active.pop(s,None)
-    return active
+            t=tracker_update(label,pct)
+            print(label.upper(),"CLOSE",sym,hit,round(pct,1),"%")
+            closed.append((sym,hit,pct))
+            if send_close:
+                send_telegram(f"{'✅' if hit=='TP1' else '🛑' if hit=='SL' else '⏰'} <b>{sym} {hit} CLOSE ALL</b>\nEntry {fmt(entry)} Now {fmt(cur)}\nResult {pct:+.1f}%\nActive {t.get('active_wins',0)}W {t.get('active_losses',0)}L Watch paper {t.get('watch_wins',0)}W {t.get('watch_losses',0)}L")
+            remove.append(sym)
+    for s in remove: book.pop(s,None)
+    return book,closed
 def run_once():
-    active=load_json(ACTIVE_FILE,{}); now=datetime.now(TZ)
+    active=load_json(ACTIVE_FILE,{}); watch=load_json(WATCH_FILE,{})
+    now=datetime.now(TZ)
     print("Now",now.strftime("%Y-%m-%d %H:%M"),session_name(now.hour))
     prices=get_mexc(); source="MEXC"
     if not prices:
         prices=get_coingecko_backup(); source="CoinGeckoBackup"
-    print("source",source,"coins",len(prices),"active",list(active.keys()))
-    active=check_active(active,prices)
+    print("source",source,"coins",len(prices),"active",list(active.keys()),"watch",list(watch.keys()))
+    active,closed_active=check_book(active,prices,"active",True)
+    watch,closed_watch=check_book(watch,prices,"watch",False)
+    # scan ranking
     ranked=sorted(prices.items(),key=lambda x:abs(x[1]["change"]),reverse=True)[:SCAN_TOP]
     results=[]
     for sym,m in ranked:
@@ -259,23 +249,31 @@ def run_once():
         daily=get_kline(sym,"Day1",365)
         if len(daily)<60: continue
         r=analyze(sym,daily,monthly,ml,mh,m["price"])
-        if r: results.append(r)
+        if r and r["score"]>=60: results.append(r)
     results=sorted(results,key=lambda x:x["score"],reverse=True)
-    top=results[:5]
     print("TOP10")
-    for r in results[:10]: print(r["concise"])
-    if top:
-        lines=[f"📊 <b>TOP {len(top)} CONCISE {session_name(now.hour)}</b>"]
-        for i,r in enumerate(top,1):
-            lines.append(f"{i}. {'🟢' if r['side']=='LONG' else '🔴'} {r['concise']}")
-        send_telegram("\n".join(lines))
-    slots={"LONG":MAX_LONG-sum(1 for v in active.values() if v["side"]=="LONG"),"SHORT":MAX_SHORT-sum(1 for v in active.values() if v["side"]=="SHORT")}
+    for r in results[:10]: print(r["concise"],"[WATCH]" if r["sym"] in watch else "")
+    # add to watchlist if not active/watch, keep max 10, do not replace existing paper entry
+    for r in results:
+        if len(watch)>=MAX_WATCH: break
+        if r["sym"] in active or r["sym"] in watch: continue
+        watch[r["sym"]]={"sym":r["sym"],"side":r["side"],"price":r["price"],"tp1":r["tp1"],"sl":r["sl"],"score":r["score"],"concise":r["concise"],"time":now.isoformat(),"sl_count":0}
+        print("WATCH ADD",r["sym"],r["score"])
+    # promote only if active slot free. Prefer watchlist coin still in current results score70+, else top result.
     sent=0
-    for r in top:
-        if r["score"]<70 or sent>=5 or slots[r["side"]]<=0 or was_sent_recently(r["sym"]): continue
-        active[r["sym"]]={"sym":r["sym"],"side":r["side"],"price":r["price"],"tp1":r["tp1"],"sl":r["sl"],"time":now.isoformat(),"sl_count":0}
-        mark_sent(r["sym"]); sent+=1; slots[r["side"]]-=1
-        send_telegram(f"{'🟢' if r['side']=='LONG' else '🔴'} <b>{r['side']} {r['sym']} CHOP</b>\nEntry {fmt(r['price'])}\nSL {fmt(r['sl'])} Close Only\nTP1 Gap {fmt(r['tp1'])} {r['tp_pct']:.1f}% Sell ALL\n{r['concise']}")
-    save_json(ACTIVE_FILE,active); print("done active",len(active),"sent",sent)
+    while len(active)<MAX_ACTIVE:
+        candidate=None
+        for r in results:
+            if r["score"]>=70 and r["sym"] not in active:
+                candidate=r; break
+        if not candidate: break
+        sym=candidate["sym"]
+        was_watch=sym in watch
+        if was_watch: watch.pop(sym,None)
+        active[sym]={"sym":sym,"side":candidate["side"],"price":candidate["price"],"tp1":candidate["tp1"],"sl":candidate["sl"],"time":now.isoformat(),"sl_count":0}
+        sent+=1
+        send_telegram(f"{'🟢' if candidate['side']=='LONG' else '🔴'} <b>{candidate['side']} {sym} CHOP {'PROMOTED FROM WATCH' if was_watch else ''}</b>\nEntry {fmt(candidate['price'])}\nSL {fmt(candidate['sl'])} Close Only\nTP1 Gap {fmt(candidate['tp1'])} {candidate['tp_pct']:.1f}% Sell ALL\n{candidate['concise']}\nActive {len(active)}/5 Watch {len(watch)}")
+    save_json(ACTIVE_FILE,active); save_json(WATCH_FILE,watch)
+    print("done active",len(active),list(active.keys()),"watch",len(watch),list(watch.keys()),"sent",sent,"closed_active",closed_active,"closed_watch",closed_watch)
 if __name__=="__main__":
     run_once()
