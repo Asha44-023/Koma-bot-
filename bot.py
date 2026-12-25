@@ -1,4 +1,4 @@
-# V900.3 FORECAST TIMELINE + HTF STRICT + FAR TP20 + ACTIVE5 WATCH
+# V900.3 SIMPLE TELEGRAM BEST3 FORECAST
 import json, os, requests, statistics
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
@@ -6,7 +6,7 @@ TZ=ZoneInfo("Africa/Nairobi"); UTC=timezone.utc
 ACTIVE_FILE="active.json"; WATCH_FILE="watchlist.json"; TRACKER_FILE="tracker.json"
 TELEGRAM_TOKEN=os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN")
 TELEGRAM_CHAT_ID=os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_BOT_CHAT_ID") or os.getenv("CHAT_ID")
-MAX_ACTIVE=5; MAX_WATCH=10; MAX_ACTIVE_DAYS=3; SCAN_TOP=120
+MAX_ACTIVE=3; MAX_WATCH=10; MAX_ACTIVE_DAYS=3; SCAN_TOP=120
 STABLECOINS={"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
 def load_json(p,d):
     try:
@@ -110,7 +110,7 @@ def analyze(sym,daily,monthly,ml,mh,price):
     if not pump_days or not dump_days: return None
     pump_days=pump_days[-6:]; dump_days=dump_days[-6:]; pump_total=pump_total[-6:]; dump_total=dump_total[-6:]
     med_pump=statistics.median(pump_days); med_dump=statistics.median(dump_days)
-    med_pump_move=statistics.median(pump_total) if pump_total else 20; med_dump_move=statistics.median(dump_total) if dump_total else 20
+    med_pump_move=min(60,statistics.median(pump_total) if pump_total else 20); med_dump_move=min(60,statistics.median(dump_total) if dump_total else 20)
     days_in=len(hist)-1-pts[-1][0]; now_state="Pump" if pts[-1][1]=="T" else "Dump"; expected=med_pump if now_state=="Pump" else med_dump
     remain=max(0,round(expected-days_in,1)); overdue=max(0,round(days_in-expected,1)); side="SHORT" if now_state=="Pump" else "LONG"
     trend,trend_score,ret90=htf_trend(daily,monthly,price)
@@ -130,19 +130,16 @@ def analyze(sym,daily,monthly,ml,mh,price):
     score+=20 if exp_move>=20 else 10 if exp_move>=15 else -10 if exp_move<10 else 0
     tight=max(pump_days)-min(pump_days)<=3 and max(dump_days)-min(dump_days)<=3
     if tight: score+=5
-    sess=(-1,"NoClear",0)
     if score>=40:
         peak_info,trough_info=session_stats(sym); sess=peak_info if side=="SHORT" else trough_info
         if sess[1]!="NoClear": score+=10
-    score=max(0,min(100,score)); now=datetime.now(TZ)
-    turn_date=now+timedelta(days=remain)
+    score=max(0,min(100,score)); now=datetime.now(TZ); turn=now+timedelta(days=remain)
+    when="today" if remain==0 else turn.strftime("%d %b")
     if now_state=="Pump":
-        dump_start=turn_date; pump_start=dump_start+timedelta(days=med_dump)
-        forecast=f"Now Pump day{days_in}, expect dump in {remain}d start {dump_start.strftime('%m-%d')} {sess[1]} {sess[0]}:00, dump leg {med_dump}d target -{tp_pct:.0f}% to {fmt(tp1)}, then pump start {pump_start.strftime('%m-%d')} leg {med_pump}d target +{med_pump_move:.0f}%"
+        nxt=turn+timedelta(days=med_dump); forecast=f"Dump expected {when}, {med_dump:g} days, -{tp_pct:.0f}%\nThen pump {nxt.strftime('%d %b')}, {med_pump:g} days, +{med_pump_move:.0f}%"
     else:
-        pump_start=turn_date; dump_start=pump_start+timedelta(days=med_pump)
-        forecast=f"Now Dump day{days_in}, expect pump in {remain}d start {pump_start.strftime('%m-%d')} {sess[1]} {sess[0]}:00, pump leg {med_pump}d target +{tp_pct:.0f}% to {fmt(tp1)}, then dump start {dump_start.strftime('%m-%d')} leg {med_dump}d target -{med_dump_move:.0f}%"
-    concise=f"{side} {sym} {fmt(price)} Score {score} | {trend} {trend_score} 90d {ret90}% | {level_name} {fmt(level)} {level_dist:.1f}% | Checkpoint {fmt(near)} {near_pct:.1f}% FarTP {fmt(tp1)} {tp_pct:.1f}% | Pump {pump_days} med{med_pump}d move{med_pump_move:.0f}% Dump {dump_days} med{med_dump}d move{med_dump_move:.0f}% | {'Tight rhythm' if tight else 'Wide rhythm'} | {forecast}"
+        nxt=turn+timedelta(days=med_pump); forecast=f"Pump expected {when}, {med_pump:g} days, +{tp_pct:.0f}%\nThen dump {nxt.strftime('%d %b')}, {med_dump:g} days, -{med_dump_move:.0f}%"
+    concise=f"{side} {sym} {fmt(price)} Score {score} | {trend} {trend_score} 90d {ret90}% | {level_name} {fmt(level)} {level_dist:.1f}% | Checkpoint {fmt(near)} {near_pct:.1f}% TP {fmt(tp1)} {tp_pct:.1f}% | Pump {pump_days} med{med_pump} Dump {dump_days} med{med_dump} | {forecast.replace(chr(10),' | ')}"
     return {"sym":sym,"side":side,"price":price,"tp1":tp1,"tp_pct":tp_pct,"checkpoint":near,"score":score,"concise":concise,"forecast":forecast,"sl":price*1.10 if side=="SHORT" else price*0.90}
 def get_mexc():
     try:
@@ -184,7 +181,7 @@ def check_book(book,prices,label,send_close):
             fav=(entry-cur)/entry*100 if side=="SHORT" else (cur-entry)/entry*100
             if (cur<=cp if side=="SHORT" else cur>=cp) or fav>=12:
                 sig["breakeven"]=True; sig["sl"]=entry*0.99 if side=="SHORT" else entry*1.01; print(label.upper(),"CHECKPOINT",sym)
-                if send_close: send_telegram(f"🛡️ <b>{sym} CHECKPOINT HIT</b>\nNow {fmt(cur)} Fav {fav:+.1f}%\nSL breakeven {fmt(sig['sl'])}\nFar TP {fmt(sig['tp1'])} letting run")
+                if send_close: send_telegram(f"🛡️ <b>{sym} CHECKPOINT</b>\nNow {fmt(cur)} ({fav:+.1f}%)\nSL moved to breakeven\nTP {fmt(sig['tp1'])}")
         try:
             t=datetime.fromisoformat(str(sig["time"]).replace("Z","+00:00")); days=(now-(t.replace(tzinfo=TZ) if t.tzinfo is None else t)).total_seconds()/86400
         except: days=0
@@ -196,8 +193,8 @@ def check_book(book,prices,label,send_close):
         tp_hit=cur<=sig["tp1"] if side=="SHORT" else cur>=sig["tp1"]
         hit="TP" if tp_hit else "SL" if sl_hit else "EXPIRED" if days>=MAX_ACTIVE_DAYS else None
         if hit:
-            pct=(entry-cur)/entry*100 if side=="SHORT" else (cur-entry)/entry*100; t=tracker_update(label,pct); print(label.upper(),"CLOSE",sym,hit,round(pct,1)); closed.append((sym,hit,pct))
-            if send_close: send_telegram(f"{'✅' if hit=='TP' else '🛑' if hit=='SL' else '⏰'} <b>{sym} {hit} CLOSE ALL</b>\nEntry {fmt(entry)} Now {fmt(cur)} Result {pct:+.1f}%\nActive {t.get('active_wins',0)}W {t.get('active_losses',0)}L Watch {t.get('watch_wins',0)}W {t.get('watch_losses',0)}L")
+            pct=(entry-cur)/entry*100 if side=="SHORT" else (cur-entry)/entry*100; tracker_update(label,pct); print(label.upper(),"CLOSE",sym,hit,round(pct,1)); closed.append((sym,hit,pct))
+            if send_close: send_telegram(f"{'✅' if hit=='TP' else '🛑' if hit=='SL' else '⏰'} <b>{sym} {hit}</b>\nEntry {fmt(entry)}\nNow {fmt(cur)}\nResult {pct:+.1f}%")
             remove.append(sym)
     for s in remove: book.pop(s,None)
     return book,closed
@@ -217,9 +214,8 @@ def run_once():
         if r and r["score"]>=60: results.append(r)
     results=sorted(results,key=lambda x:x["score"],reverse=True); print("TOP10")
     for r in results[:10]: print(r["concise"])
-    # Daily forecast Top5 at 10 EAT scan
     if now.hour==10 and results:
-        msg="📅 <b>V900.3 DAILY FORECAST TOP5</b>\n\n"+"\n\n".join([f"{'🟢' if r['side']=='LONG' else '🔴'} <b>{r['side']} {r['sym']} {fmt(r['price'])} Score {r['score']}</b>\n{r['forecast']}\nCheckpoint {fmt(r['checkpoint'])} FarTP {fmt(r['tp1'])} {r['tp_pct']:.1f}%" for r in results[:5]])
+        msg="📅 <b>FORECAST BEST 3</b>\n\n"+"\n\n".join([f"{'🟢' if r['side']=='LONG' else '🔴'} <b>{r['side']} {r['sym']} {fmt(r['price'])}</b>\nTP {fmt(r['tp1'])} ({r['tp_pct']:.0f}%)\n{r['forecast']}" for r in results[:3]])
         send_telegram(msg)
     for r in results:
         if len(watch)>=MAX_WATCH: break
@@ -232,7 +228,7 @@ def run_once():
         sym=candidate["sym"]
         if sym in watch: watch.pop(sym,None)
         active[sym]={"sym":sym,"side":candidate["side"],"price":candidate["price"],"tp1":candidate["tp1"],"checkpoint":candidate["checkpoint"],"sl":candidate["sl"],"time":now.isoformat(),"sl_count":0,"breakeven":False}; sent+=1
-        send_telegram(f"{'🟢' if candidate['side']=='LONG' else '🔴'} <b>{candidate['side']} {sym} CHOP</b>\nEntry {fmt(candidate['price'])} SL {fmt(candidate['sl'])}\nCheckpoint {fmt(candidate['checkpoint'])} then breakeven\nFar TP {fmt(candidate['tp1'])} {candidate['tp_pct']:.1f}% Sell ALL\n{candidate['forecast']}\n{candidate['concise']}\nActive {len(active)}/5 Watch {len(watch)}")
+        send_telegram(f"{'🟢' if candidate['side']=='LONG' else '🔴'} <b>{candidate['side']} {sym}</b>\nEntry {fmt(candidate['price'])}\nSL {fmt(candidate['sl'])}\nCheckpoint {fmt(candidate['checkpoint'])}\nTP {fmt(candidate['tp1'])} ({candidate['tp_pct']:.0f}%)\n\n{candidate['forecast']}\nActive {len(active)}/3")
     save_json(ACTIVE_FILE,active); save_json(WATCH_FILE,watch)
     print("done active",len(active),list(active.keys()),"watch",len(watch),list(watch.keys()),"sent",sent,"closed",closed_active,closed_watch)
 if __name__=="__main__": run_once()
