@@ -1,1 +1,35 @@
-{}
+{
+  "COOKIE": {
+    "sym": "COOKIE",
+    "side": "SHORT",
+    "price": 0.006832,
+    "tp1": 0.005176,
+    "checkpoint": 0.005581,
+    "sl": 0.007515200000000001,
+    "time": "2026-12-25T12:12:36.535809+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "ESPORTS": {
+    "sym": "ESPORTS",
+    "side": "SHORT",
+    "price": 0.009606,
+    "tp1": 0.007584,
+    "checkpoint": 0.0086955,
+    "sl": 0.0105666,
+    "time": "2026-12-25T12:12:36.535809+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "UAI": {
+    "sym": "UAI",
+    "side": "SHORT",
+    "price": 0.03189,
+    "tp1": 0.02524,
+    "checkpoint": 0.02926,
+    "sl": 0.035079000000000006,
+    "time": "2026-12-25T12:12:36.535809+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  }
+}
