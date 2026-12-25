@@ -10,17 +10,6 @@
     "sl_count": 0,
     "breakeven": false
   },
-  "ESPORTS": {
-    "sym": "ESPORTS",
-    "side": "SHORT",
-    "price": 0.009606,
-    "tp1": 0.007584,
-    "checkpoint": 0.0086955,
-    "sl": 0.0105666,
-    "time": "2026-12-25T12:12:36.535809+03:00",
-    "sl_count": 0,
-    "breakeven": false
-  },
   "UAI": {
     "sym": "UAI",
     "side": "SHORT",
@@ -29,6 +18,17 @@
     "checkpoint": 0.02926,
     "sl": 0.035079000000000006,
     "time": "2026-12-25T12:12:36.535809+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "SLX": {
+    "sym": "SLX",
+    "side": "SHORT",
+    "price": 0.02375,
+    "tp1": 0.01815,
+    "checkpoint": 0.019995,
+    "sl": 0.026125000000000002,
+    "time": "2026-12-25T13:00:29.200011+03:00",
     "sl_count": 0,
     "breakeven": false
   }
