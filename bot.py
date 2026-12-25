@@ -1,4 +1,4 @@
-# V900.3 SR PUMP DUMP DAYS GAP LIQUIDITY TOP5 CONCISE NO VOLUME
+# V900.3 SR PUMP DUMP TOP5 CONCISE FIXED TIMING
 import json, os, requests, statistics
 from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
@@ -44,7 +44,7 @@ def get_kline(sym,interval,limit=1000):
         d=r.get("data",{})
         if isinstance(d,dict) and "time" in d:
             return [{"time":d["time"][i],"open":float(d["open"][i]),"high":float(d["high"][i]),"low":float(d["low"][i]),"close":float(d["close"][i])} for i in range(len(d["time"]))]
-    except Exception as e: print(sym,interval,e)
+    except: return []
     return []
 def swing_points(daily):
     pts=[]
@@ -129,61 +129,58 @@ def analyze(sym,daily,monthly,ml,mh,price):
     last_type=pts[-1][1]; days_in=len(hist)-1-pts[-1][0]
     now_state="Pump" if last_type=="T" else "Dump"
     expected=med_pump if now_state=="Pump" else med_dump
-    remain=max(0,round(expected-days_in,1))
+    remain_raw=round(expected-days_in,1)
+    remain=max(0,remain_raw); overdue=max(0,round(days_in-expected,1))
     support,resistance=sr_levels(daily,monthly,price)
     gaps_below,gaps_above=gap_levels(hist,price)
-    # side: near support = LONG, near resistance = SHORT, else by state
     sup_dist=(price-support[0][0])/price*100 if support else 999
     res_dist=(resistance[0][0]-price)/price*100 if resistance else 999
-    if sup_dist<=15 and sup_dist<res_dist: side="LONG"
-    elif res_dist<=15 and res_dist<sup_dist: side="SHORT"
-    elif now_state=="Dump" and sup_dist<=25: side="LONG"
-    elif now_state=="Pump" and res_dist<=25: side="SHORT"
-    else: side="LONG" if sup_dist<res_dist else "SHORT"
+    # side must align: Pump ending -> SHORT at resistance, Dump ending -> LONG at support
+    if now_state=="Pump": side="SHORT"
+    else: side="LONG"
     if side=="LONG":
         cand=[x for x in gaps_above if price*1.05<x<=price*1.35] or [x for x,n in resistance if price*1.05<x<=price*1.35]
-        tp1=cand[0] if cand else 0
-        tp_pct=(tp1-price)/price*100 if tp1 else 0
+        tp1=cand[0] if cand else 0; tp_pct=(tp1-price)/price*100 if tp1 else 0
         level=support[0][0] if support else ml; level_dist=sup_dist; level_name="Support"
         exp_move=min(50,med_pump_pct*max(remain,1))
     else:
         cand=[x for x in gaps_below if price*0.65<=x<price*0.95] or [x for x,n in support if price*0.65<=x<price*0.95]
-        tp1=cand[0] if cand else 0
-        tp_pct=(price-tp1)/price*100 if tp1 else 0
+        tp1=cand[0] if cand else 0; tp_pct=(price-tp1)/price*100 if tp1 else 0
         level=resistance[0][0] if resistance else mh; level_dist=res_dist; level_name="Resistance"
         exp_move=min(50,med_dump_pct*max(remain,1))
-    reachable=bool(tp1 and exp_move>=tp_pct*0.7)
-    regular=1 if max(pump_days)-min(pump_days)<=4 and max(dump_days)-min(dump_days)<=4 else 0
+    if not tp1: return None
+    reachable=exp_move>=tp_pct*0.7
+    regular=max(pump_days)-min(pump_days)<=4 and max(dump_days)-min(dump_days)<=4
     score=0
     if level_dist<=8: score+=35
     elif level_dist<=15: score+=25
     elif level_dist<=25: score+=10
-    if remain<=1: score+=25
-    elif remain<=2: score+=15
-    elif remain<=3: score+=5
-    if tp1 and 10<=tp_pct<=25: score+=25
-    elif tp1 and tp_pct<=35: score+=15
+    # timing: remain 0-1 and overdue 0-1 best, overdue >2 penalty
+    if overdue<=1 and remain<=1: score+=25
+    elif remain<=2 and overdue==0: score+=15
+    elif remain<=3 and overdue==0: score+=5
+    if overdue>2: score-=20
+    elif overdue>1: score-=10
+    if 10<=tp_pct<=25: score+=25
+    elif tp_pct<=35: score+=15
     if reachable: score+=10
     if regular: score+=5
-    # session only for promising
-    peak_info=(-1,"NoClear",0); trough_info=(-1,"NoClear",0)
+    sess=(-1,"NoClear",0)
     if score>=40:
         peak_info,trough_info=session_stats(sym)
         sess=peak_info if side=="SHORT" else trough_info
         if sess[1]!="NoClear": score+=10
-    else:
-        sess=(-1,"NoClear",0)
+    score=max(0,min(100,score))
     now=datetime.now(TZ)
     turn=(now+timedelta(days=remain)).strftime("%m-%d")
     next_pump_days=remain if now_state=="Dump" else round(remain+med_dump,1)
     next_pump=(now+timedelta(days=next_pump_days)).strftime("%m-%d")
     concise=(f"{side} {sym} {fmt(price)} Score {score} | {level_name} {fmt(level)} {level_dist:.1f}% | "
              f"TP gap {fmt(tp1)} {tp_pct:.1f}% | Pump {pump_days} med {med_pump}d Dump {dump_days} med {med_dump}d | "
-             f"Now {now_state} day {days_in} remain {remain}d turn {turn} | Next pump {next_pump} | "
+             f"Now {now_state} day {days_in} remain {remain}d overdue {overdue}d turn {turn} | Next pump {next_pump} | "
              f"Session {sess[1]} {sess[2]}% {sess[0]}:00 EAT")
-    print(concise)
     return {"sym":sym,"side":side,"price":price,"tp1":tp1,"tp_pct":tp_pct,"score":score,"concise":concise,
-            "sl":price*1.10 if side=="SHORT" else price*0.90,"runner":ml if side=="SHORT" else mh}
+            "sl":price*1.10 if side=="SHORT" else price*0.90}
 def get_mexc():
     try:
         r=requests.get("https://contract.mexc.com/api/v1/contract/ticker",timeout=20).json(); out={}
@@ -193,8 +190,7 @@ def get_mexc():
             sym=raw.replace("_USDT","")
             if sym in ["BTC","ETH"] or sym in STABLECOINS or "STOCK" in sym: continue
             try:
-                price=float(t.get("lastPrice",0) or 0)
-                change=float(t.get("riseFallRate",0) or 0)*100
+                price=float(t.get("lastPrice",0) or 0); change=float(t.get("riseFallRate",0) or 0)*100
             except: continue
             if price: out[sym]={"price":price,"change":change}
         return out
@@ -254,36 +250,32 @@ def run_once():
         prices=get_coingecko_backup(); source="CoinGeckoBackup"
     print("source",source,"coins",len(prices),"active",list(active.keys()))
     active=check_active(active,prices)
-    # scan top movers by price change only, no volume. Price change is same across exchanges.
     ranked=sorted(prices.items(),key=lambda x:abs(x[1]["change"]),reverse=True)[:SCAN_TOP]
     results=[]
     for sym,m in ranked:
         if sym in active: continue
-        price=m["price"]; monthly,ml,mh=monthly_data(sym)
+        monthly,ml,mh=monthly_data(sym)
         if not ml or not mh: continue
         daily=get_kline(sym,"Day1",365)
         if len(daily)<60: continue
-        r=analyze(sym,daily,monthly,ml,mh,price)
-        if r and r["tp1"]: results.append(r)
+        r=analyze(sym,daily,monthly,ml,mh,m["price"])
+        if r: results.append(r)
     results=sorted(results,key=lambda x:x["score"],reverse=True)
     top=results[:5]
-    print("TOP5")
-    for r in top: print(r["concise"])
+    print("TOP10")
+    for r in results[:10]: print(r["concise"])
     if top:
         lines=[f"📊 <b>TOP {len(top)} CONCISE {session_name(now.hour)}</b>"]
         for i,r in enumerate(top,1):
-            emoji="🟢" if r["side"]=="LONG" else "🔴"
-            lines.append(f"{i}. {emoji} {r['concise']}")
+            lines.append(f"{i}. {'🟢' if r['side']=='LONG' else '🔴'} {r['concise']}")
         send_telegram("\n".join(lines))
-    # signal only score 70 plus, TP within 35 already
     slots={"LONG":MAX_LONG-sum(1 for v in active.values() if v["side"]=="LONG"),"SHORT":MAX_SHORT-sum(1 for v in active.values() if v["side"]=="SHORT")}
     sent=0
     for r in top:
         if r["score"]<70 or sent>=5 or slots[r["side"]]<=0 or was_sent_recently(r["sym"]): continue
         active[r["sym"]]={"sym":r["sym"],"side":r["side"],"price":r["price"],"tp1":r["tp1"],"sl":r["sl"],"time":now.isoformat(),"sl_count":0}
         mark_sent(r["sym"]); sent+=1; slots[r["side"]]-=1
-        emoji="🟢" if r["side"]=="LONG" else "🔴"
-        send_telegram(f"{emoji} <b>{r['side']} {r['sym']} CHOP</b>\nEntry {fmt(r['price'])}\nSL {fmt(r['sl'])} Close Only\nTP1 Gap {fmt(r['tp1'])} +{r['tp_pct']:.1f}% Sell ALL\n{r['concise']}")
+        send_telegram(f"{'🟢' if r['side']=='LONG' else '🔴'} <b>{r['side']} {r['sym']} CHOP</b>\nEntry {fmt(r['price'])}\nSL {fmt(r['sl'])} Close Only\nTP1 Gap {fmt(r['tp1'])} {r['tp_pct']:.1f}% Sell ALL\n{r['concise']}")
     save_json(ACTIVE_FILE,active); print("done active",len(active),"sent",sent)
 if __name__=="__main__":
     run_once()
