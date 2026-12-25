@@ -2,7 +2,7 @@ name: V900.3 Scan Every 1 Hour
 
 on:
   schedule:
-    - cron: '0 * * * *'  # Every hour on the hour, UTC
+    - cron: '0 * * * *'
   workflow_dispatch:
 
 permissions:
@@ -33,25 +33,19 @@ jobs:
 
       - name: Fix state files BEFORE run
         run: |
-          # active.json MUST be {} | movers_history.json MUST be []
           if [ ! -s active.json ]; then echo '{}' > active.json; fi
+          if [ ! -s watchlist.json ]; then echo '{}' > watchlist.json; fi
+          if [ ! -s tracker.json ]; then echo '{}' > tracker.json; fi
           if [ ! -s movers_history.json ]; then echo '[]' > movers_history.json; fi
           python3 -c "
           import json
-          try:
-              d=json.load(open('movers_history.json'))
-              if not isinstance(d, list):
-                  print('FIX: movers_history was dict, resetting to []')
-                  json.dump([], open('movers_history.json','w'), indent=2)
-          except:
-              json.dump([], open('movers_history.json','w'), indent=2)
-          try:
-              d=json.load(open('active.json'))
-              if not isinstance(d, dict):
-                  print('FIX: active was list, resetting to {}')
-                  json.dump({}, open('active.json','w'), indent=2)
-          except:
-              json.dump({}, open('active.json','w'), indent=2)
+          for f,typ,default in [('active.json',dict,{}),('watchlist.json',dict,{}),('tracker.json',dict,{}),('movers_history.json',list,[])]:
+              try:
+                  d=json.load(open(f))
+                  if not isinstance(d,typ):
+                      json.dump(default,open(f,'w'),indent=2)
+              except:
+                  json.dump(default,open(f,'w'),indent=2)
           "
 
       - name: Run V900.3 Scan
@@ -63,14 +57,13 @@ jobs:
           CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: python bot.py
 
-      - name: Save active.json + history
+      - name: Save state files
         if: always()
         run: |
           git config user.name "v900-bot"
           git config user.email "bot@v900.local"
           git config rebase.autoStash true
-          git add active.json movers_history.json || true
+          git add active.json watchlist.json tracker.json movers_history.json || true
           git diff --cached --quiet && echo "No changes" || git commit -m "V900.3 scan $(date -u +'%Y-%m-%d %H:%M UTC')"
-          # Pull with -X theirs = if conflict, OUR new bot state wins, don't fail
           git pull --rebase -X theirs origin ${{ github.ref_name }} || (git rebase --abort || true; git fetch origin; git rebase -X theirs origin/${{ github.ref_name }} || true)
           git push origin ${{ github.ref_name }} || (git pull --rebase -X theirs origin ${{ github.ref_name }} && git push origin ${{ github.ref_name }})
