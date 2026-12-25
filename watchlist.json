@@ -63,5 +63,70 @@
     "time": "2026-12-25T10:48:12.303438+03:00",
     "sl_count": 0,
     "breakeven": false
+  },
+  "COOKIE": {
+    "sym": "COOKIE",
+    "side": "SHORT",
+    "price": 0.00684,
+    "tp1": 0.005176,
+    "checkpoint": 0.005581,
+    "sl": 0.007524,
+    "score": 100,
+    "concise": "SHORT COOKIE 0.00684 Score 100 | MonthlyDump -9 90d -45% | Resistance 0.00726 6.1% | Checkpoint 0.005581 18.4% FarTP 0.005176 24.3% ExpMove 22% | Pump [2, 2, 2, 2, 4, 6] med 2.0d Dump [2, 1, 2, 2, 3, 8] med 2.0d | Now Pump day 3 remain 0d overdue 1.0d turn 12-25 | Next pump 12-27 | Session Asian 41% 7:00 EAT",
+    "time": "2026-12-25T11:00:28.666472+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "VELVET": {
+    "sym": "VELVET",
+    "side": "SHORT",
+    "price": 0.06207,
+    "tp1": 0.04864,
+    "checkpoint": 0.0585,
+    "sl": 0.068277,
+    "score": 90,
+    "concise": "SHORT VELVET 0.06207 Score 90 | MonthlyDump -5 90d 6% | Resistance 0.0656 5.7% | Checkpoint 0.0585 5.8% FarTP 0.04864 21.6% ExpMove 38% | Pump [4, 1, 5, 5, 6, 4] med 4.5d Dump [10, 5, 5, 1, 2, 7] med 5.0d | Now Pump day 4 remain 0.5d overdue 0d turn 12-25 | Next pump 12-30 | Session NoClear 32% -1:00 EAT",
+    "time": "2026-12-25T11:00:28.666472+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "G": {
+    "sym": "G",
+    "side": "SHORT",
+    "price": 0.002647,
+    "tp1": 0.001929,
+    "checkpoint": 0.002489,
+    "sl": 0.0029117,
+    "score": 90,
+    "concise": "SHORT G 0.002647 Score 90 | MonthlyDump -10 90d -52% | Resistance 0.002768 4.6% | Checkpoint 0.002489 6.0% FarTP 0.001929 27.1% ExpMove 16% | Pump [2, 5, 6, 2, 2, 4] med 3.0d Dump [4, 2, 2, 4, 8, 3] med 3.5d | Now Pump day 3 remain 0d overdue 0d turn 12-25 | Next pump 12-28 | Session Asian 41% 3:00 EAT",
+    "time": "2026-12-25T11:00:28.666472+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "AIOT": {
+    "sym": "AIOT",
+    "side": "SHORT",
+    "price": 0.04291,
+    "tp1": 0.03421,
+    "checkpoint": 0.04005,
+    "sl": 0.047201,
+    "score": 90,
+    "concise": "SHORT AIOT 0.04291 Score 90 | MonthlyDump -11 90d -29% | Resistance 0.04396 2.4% | Checkpoint 0.04005 6.7% FarTP 0.03421 20.3% ExpMove 21% | Pump [1, 6, 3, 3, 3, 2] med 3.0d Dump [2, 3, 10, 1, 1, 1] med 1.5d | Now Pump day 3 remain 0d overdue 0d turn 12-25 | Next pump 12-26 | Session NoClear 32% -1:00 EAT",
+    "time": "2026-12-25T11:00:28.666472+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "TUT": {
+    "sym": "TUT",
+    "side": "SHORT",
+    "price": 0.01079,
+    "tp1": 0.00844,
+    "checkpoint": 0.009430000000000001,
+    "sl": 0.011869,
+    "score": 90,
+    "concise": "SHORT TUT 0.01079 Score 90 | MonthlyDump -9 90d -57% | Resistance 0.0115 6.6% | Checkpoint 0.00943 12.6% FarTP 0.00844 21.8% ExpMove 18% | Pump [4, 2, 3, 1, 5, 3] med 3.0d Dump [3, 2, 2, 3, 7, 3] med 3.0d | Now Pump day 3 remain 0d overdue 0d turn 12-25 | Next pump 12-28 | Session NewYork 41% 17:00 EAT",
+    "time": "2026-12-25T11:00:28.666472+03:00",
+    "sl_count": 0,
+    "breakeven": false
   }
 }
