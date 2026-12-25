@@ -38,45 +38,6 @@
     "sl_count": 0,
     "breakeven": false
   },
-  "EVAA": {
-    "sym": "EVAA",
-    "side": "SHORT",
-    "price": 0.5186,
-    "tp1": 0.4096,
-    "checkpoint": 0.4917,
-    "sl": 0.57046,
-    "score": 90,
-    "concise": "SHORT EVAA 0.5186 Score 90 | MonthlyDump -9 90d -31% | Resistance 0.552 6.4% | Checkpoint 0.4917 5.2% FarTP 0.4096 21.0% ExpMove 64% | Pump [2, 8, 2, 4, 7, 3] med 3.5d Dump [7, 3, 2, 3, 4, 3] med 3.0d | Now Pump day 3 remain 0.5d overdue 0d turn 12-25 | Next pump 12-28 | Session NoClear 35% -1:00 EAT",
-    "time": "2026-12-25T10:48:12.303438+03:00",
-    "sl_count": 0,
-    "breakeven": false
-  },
-  "ESPORTS": {
-    "sym": "ESPORTS",
-    "side": "SHORT",
-    "price": 0.008546,
-    "tp1": 0.006798,
-    "checkpoint": 0.007584,
-    "sl": 0.0094006,
-    "score": 90,
-    "concise": "SHORT ESPORTS 0.008546 Score 90 | MonthlyDump -9 90d -19% | Resistance 0.008953 4.8% | Checkpoint 0.007584 11.3% FarTP 0.006798 20.5% ExpMove 39% | Pump [1, 5, 4, 8, 2, 2] med 3.0d Dump [4, 1, 1, 4, 9, 4] med 4.0d | Now Pump day 4 remain 0d overdue 1.0d turn 12-25 | Next pump 12-29 | Session NoClear 29% -1:00 EAT",
-    "time": "2026-12-25T10:48:12.303438+03:00",
-    "sl_count": 1,
-    "breakeven": false
-  },
-  "COOKIE": {
-    "sym": "COOKIE",
-    "side": "SHORT",
-    "price": 0.00684,
-    "tp1": 0.005176,
-    "checkpoint": 0.005581,
-    "sl": 0.007524,
-    "score": 100,
-    "concise": "SHORT COOKIE 0.00684 Score 100 | MonthlyDump -9 90d -45% | Resistance 0.00726 6.1% | Checkpoint 0.005581 18.4% FarTP 0.005176 24.3% ExpMove 22% | Pump [2, 2, 2, 2, 4, 6] med 2.0d Dump [2, 1, 2, 2, 3, 8] med 2.0d | Now Pump day 3 remain 0d overdue 1.0d turn 12-25 | Next pump 12-27 | Session Asian 41% 7:00 EAT",
-    "time": "2026-12-25T11:00:28.666472+03:00",
-    "sl_count": 0,
-    "breakeven": false
-  },
   "VELVET": {
     "sym": "VELVET",
     "side": "SHORT",
