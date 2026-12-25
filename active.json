@@ -1,1 +1,57 @@
-{}
+{
+  "SLX": {
+    "sym": "SLX",
+    "side": "SHORT",
+    "price": 0.02374,
+    "tp1": 0.01815,
+    "checkpoint": 0.019995,
+    "sl": 0.026114000000000002,
+    "time": "2026-12-25T10:39:19.893534+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "CP": {
+    "sym": "CP",
+    "side": "SHORT",
+    "price": 0.004571,
+    "tp1": 0.003471,
+    "checkpoint": 0.00412,
+    "sl": 0.005028100000000001,
+    "time": "2026-12-25T10:39:19.893534+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "GRASS": {
+    "sym": "GRASS",
+    "side": "SHORT",
+    "price": 0.3147,
+    "tp1": 0.2228,
+    "checkpoint": 0.291,
+    "sl": 0.34617000000000003,
+    "time": "2026-12-25T10:39:19.893534+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "COOKIE": {
+    "sym": "COOKIE",
+    "side": "SHORT",
+    "price": 0.006835,
+    "tp1": 0.005176,
+    "checkpoint": 0.005581,
+    "sl": 0.007518500000000001,
+    "time": "2026-12-25T10:39:19.893534+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "USUAL": {
+    "sym": "USUAL",
+    "side": "LONG",
+    "price": 0.010408,
+    "tp1": 0.0125374765625,
+    "checkpoint": 0.011217375,
+    "sl": 0.009367200000000001,
+    "time": "2026-12-25T10:39:19.893534+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  }
+}
