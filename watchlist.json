@@ -122,11 +122,11 @@
     "price": 0.010632,
     "tp1": 0.00822,
     "checkpoint": 0.00954,
-    "sl": 0.011695200000000001,
+    "sl": 0.01052568,
     "score": 90,
     "concise": "SHORT 4 0.010632 Score 90 | MonthlyDump -6 90d -53% | Resistance 0.011048 3.9% | Checkpoint 0.00954 10.3% TP 0.00822 22.7% | Pump [2, 2, 2, 8, 3, 4] med2.5 Dump [2, 4, 2, 1, 9, 2] med2.0 | Dump expected today, 2 days, -23% | Then pump 27 Dec, 2.5 days, +24%",
     "time": "2026-12-25T13:06:19.169479+03:00",
     "sl_count": 0,
-    "breakeven": false
+    "breakeven": true
   }
 }
