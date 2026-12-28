@@ -119,14 +119,14 @@
   "AIOT": {
     "sym": "AIOT",
     "side": "SHORT",
-    "price": 0.05549,
-    "tp1": 0.04011,
-    "checkpoint": 0.04824,
-    "sl": 0.061039,
-    "score": 90,
-    "concise": "SHORT AIOT 0.05549 Score 90 | MonthlyDump -8 90d -10% | Resistance 0.059665 7.5% | Checkpoint 0.04824 13.1% TP 0.04011 27.7% | Pump [1, 6, 3, 3, 3, 2] med3.0 Dump [2, 3, 10, 1, 1, 1] med1.5 | Dump expected 29 Dec, 1.5 days, -28% | Then pump 30 Dec, 3 days, +33%",
-    "time": "2026-12-28T09:00:24.765325+03:00",
-    "sl_count": 1,
+    "price": 0.06416,
+    "tp1": 0.04824,
+    "checkpoint": 0.05589,
+    "sl": 0.070576,
+    "score": 80,
+    "concise": "SHORT AIOT 0.06416 Score 80 | MonthlyDump -5 90d 5% | Resistance 0.07037 9.7% | Checkpoint 0.05589 12.9% TP 0.04824 24.8% | Pump [1, 6, 3, 3, 3, 2] med3.0 Dump [2, 3, 10, 1, 1, 1] med1.5 | Dump expected 29 Dec, 1.5 days, -25% | Then pump 31 Dec, 3 days, +33%",
+    "time": "2026-12-28T12:00:24.795287+03:00",
+    "sl_count": 0,
     "breakeven": false
   }
 }
