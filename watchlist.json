@@ -38,19 +38,6 @@
     "sl_count": 0,
     "breakeven": false
   },
-  "ARCSOL": {
-    "sym": "ARCSOL",
-    "side": "SHORT",
-    "price": 0.0278,
-    "tp1": 0.021900000000000003,
-    "checkpoint": 0.0249225,
-    "sl": 0.03058,
-    "score": 90,
-    "concise": "SHORT ARCSOL 0.0278 Score 90 | MonthlyDump -12 90d -62% | Resistance 0.029605 6.5% | Checkpoint 0.0249225 10.4% TP 0.0219 21.2% | Pump [8, 2, 2, 4, 2, 4] med3.0 Dump [2, 5, 4, 3, 2, 2] med2.5 | Dump expected today, 2.5 days, -21% | Then pump 28 Dec, 3 days, +21%",
-    "time": "2026-12-25T12:12:36.535809+03:00",
-    "sl_count": 1,
-    "breakeven": false
-  },
   "BR": {
     "sym": "BR",
     "side": "SHORT",
@@ -128,5 +115,18 @@
     "time": "2026-12-25T13:06:19.169479+03:00",
     "sl_count": 0,
     "breakeven": true
+  },
+  "AIOT": {
+    "sym": "AIOT",
+    "side": "SHORT",
+    "price": 0.05549,
+    "tp1": 0.04011,
+    "checkpoint": 0.04824,
+    "sl": 0.061039,
+    "score": 90,
+    "concise": "SHORT AIOT 0.05549 Score 90 | MonthlyDump -8 90d -10% | Resistance 0.059665 7.5% | Checkpoint 0.04824 13.1% TP 0.04011 27.7% | Pump [1, 6, 3, 3, 3, 2] med3.0 Dump [2, 3, 10, 1, 1, 1] med1.5 | Dump expected 29 Dec, 1.5 days, -28% | Then pump 30 Dec, 3 days, +33%",
+    "time": "2026-12-28T09:00:24.765325+03:00",
+    "sl_count": 0,
+    "breakeven": false
   }
 }
