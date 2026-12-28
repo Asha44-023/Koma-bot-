@@ -57,12 +57,12 @@
     "price": 0.4156,
     "tp1": 0.3251,
     "checkpoint": 0.3929,
-    "sl": 0.45716000000000007,
+    "sl": 0.41144400000000003,
     "score": 90,
     "concise": "SHORT AERO 0.4156 Score 90 | MonthlyDump -4 90d -51% | Resistance 0.4303 3.5% | Checkpoint 0.3929 5.5% TP 0.3251 21.8% | Pump [1, 2, 2, 2, 8, 5] med2.0 Dump [4, 2, 2, 4, 2, 3] med2.5 | Dump expected today, 2.5 days, -22% | Then pump 28 Dec, 2 days, +18%",
     "time": "2026-12-25T12:12:36.535809+03:00",
     "sl_count": 0,
-    "breakeven": false
+    "breakeven": true
   },
   "BROCCOLI": {
     "sym": "BROCCOLI",
@@ -70,12 +70,12 @@
     "price": 0.01336,
     "tp1": 0.01047,
     "checkpoint": 0.01269,
-    "sl": 0.014696,
+    "sl": 0.013226400000000001,
     "score": 90,
     "concise": "SHORT BROCCOLI 0.01336 Score 90 | MonthlyDump -6 90d -53% | Resistance 0.01363125 2.0% | Checkpoint 0.01269 5.0% TP 0.01047 21.6% | Pump [4, 2, 2, 4, 3, 3] med3.0 Dump [3, 6, 3, 2, 3, 2] med3.0 | Dump expected today, 3 days, -22% | Then pump 28 Dec, 3 days, +17%",
     "time": "2026-12-25T12:12:36.535809+03:00",
     "sl_count": 0,
-    "breakeven": false
+    "breakeven": true
   },
   "ZEST": {
     "sym": "ZEST",
@@ -96,12 +96,12 @@
     "price": 6.525,
     "tp1": 4.604,
     "checkpoint": 6.1061250000000005,
-    "sl": 7.177500000000001,
+    "sl": 6.4597500000000005,
     "score": 100,
     "concise": "SHORT KORU 6.525 Score 100 | MonthlyDump -4 90d -70% | Resistance 7.028 7.7% | Checkpoint 6.106125 6.4% TP 4.604 29.4% | Pump [2, 3, 9, 5, 2, 1] med2.5 Dump [6, 1, 2, 2, 3, 5] med2.5 | Dump expected today, 2.5 days, -29% | Then pump 28 Dec, 2.5 days, +31%",
     "time": "2026-12-25T13:00:29.200011+03:00",
     "sl_count": 0,
-    "breakeven": false
+    "breakeven": true
   },
   "4": {
     "sym": "4",
@@ -126,7 +126,7 @@
     "score": 90,
     "concise": "SHORT AIOT 0.05549 Score 90 | MonthlyDump -8 90d -10% | Resistance 0.059665 7.5% | Checkpoint 0.04824 13.1% TP 0.04011 27.7% | Pump [1, 6, 3, 3, 3, 2] med3.0 Dump [2, 3, 10, 1, 1, 1] med1.5 | Dump expected 29 Dec, 1.5 days, -28% | Then pump 30 Dec, 3 days, +33%",
     "time": "2026-12-28T09:00:24.765325+03:00",
-    "sl_count": 0,
+    "sl_count": 1,
     "breakeven": false
   }
 }
