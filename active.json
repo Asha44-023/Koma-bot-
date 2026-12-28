@@ -1,34 +1,34 @@
 {
-  "COOKIE": {
-    "sym": "COOKIE",
+  "AIOT": {
+    "sym": "AIOT",
     "side": "SHORT",
-    "price": 0.006832,
-    "tp1": 0.005176,
-    "checkpoint": 0.005581,
-    "sl": 0.007515200000000001,
-    "time": "2026-12-25T12:12:36.535809+03:00",
+    "price": 0.06106,
+    "tp1": 0.04824,
+    "checkpoint": 0.05589,
+    "sl": 0.067166,
+    "time": "2026-12-28T13:00:29.332979+03:00",
     "sl_count": 0,
     "breakeven": false
   },
-  "UAI": {
-    "sym": "UAI",
+  "BEAT": {
+    "sym": "BEAT",
     "side": "SHORT",
-    "price": 0.03189,
-    "tp1": 0.02524,
-    "checkpoint": 0.02926,
-    "sl": 0.031571100000000005,
-    "time": "2026-12-25T12:12:36.535809+03:00",
+    "price": 0.04547,
+    "tp1": 0.0336,
+    "checkpoint": 0.038195,
+    "sl": 0.050017,
+    "time": "2026-12-28T13:00:29.332979+03:00",
     "sl_count": 0,
-    "breakeven": true
+    "breakeven": false
   },
-  "SLX": {
-    "sym": "SLX",
-    "side": "SHORT",
-    "price": 0.02375,
-    "tp1": 0.01815,
-    "checkpoint": 0.019995,
-    "sl": 0.026125000000000002,
-    "time": "2026-12-25T13:00:29.200011+03:00",
+  "IDOL": {
+    "sym": "IDOL",
+    "side": "LONG",
+    "price": 0.02705,
+    "tp1": 0.032899,
+    "checkpoint": 0.0286125,
+    "sl": 0.024345000000000002,
+    "time": "2026-12-28T13:00:29.332979+03:00",
     "sl_count": 0,
     "breakeven": false
   }
