@@ -48,7 +48,7 @@
     "score": 90,
     "concise": "SHORT ARCSOL 0.0278 Score 90 | MonthlyDump -12 90d -62% | Resistance 0.029605 6.5% | Checkpoint 0.0249225 10.4% TP 0.0219 21.2% | Pump [8, 2, 2, 4, 2, 4] med3.0 Dump [2, 5, 4, 3, 2, 2] med2.5 | Dump expected today, 2.5 days, -21% | Then pump 28 Dec, 3 days, +21%",
     "time": "2026-12-25T12:12:36.535809+03:00",
-    "sl_count": 0,
+    "sl_count": 1,
     "breakeven": false
   },
   "BR": {
@@ -96,12 +96,12 @@
     "price": 0.12163,
     "tp1": 0.08709,
     "checkpoint": 0.111,
-    "sl": 0.13379300000000002,
+    "sl": 0.1204137,
     "score": 100,
     "concise": "SHORT ZEST 0.12163 Score 100 | MonthlyDump -4 90d -32% | Resistance 0.12783 5.1% | Checkpoint 0.111 8.7% TP 0.08709 28.4% | Pump [5, 2, 1, 4, 5, 4] med4.0 Dump [5, 10, 2, 2, 5, 2] med3.5 | Dump expected today, 3.5 days, -28% | Then pump 29 Dec, 4 days, +22%",
     "time": "2026-12-25T13:00:29.200011+03:00",
     "sl_count": 0,
-    "breakeven": false
+    "breakeven": true
   },
   "KORU": {
     "sym": "KORU",
