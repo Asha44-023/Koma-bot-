@@ -1,17 +1,4 @@
 {
-  "4": {
-    "sym": "4",
-    "side": "SHORT",
-    "price": 0.010632,
-    "tp1": 0.00822,
-    "checkpoint": 0.00954,
-    "sl": 0.01052568,
-    "score": 90,
-    "concise": "SHORT 4 0.010632 Score 90 | MonthlyDump -6 90d -53% | Resistance 0.011048 3.9% | Checkpoint 0.00954 10.3% TP 0.00822 22.7% | Pump [2, 2, 2, 8, 3, 4] med2.5 Dump [2, 4, 2, 1, 9, 2] med2.0 | Dump expected today, 2 days, -23% | Then pump 27 Dec, 2.5 days, +24%",
-    "time": "2026-12-25T13:06:19.169479+03:00",
-    "sl_count": 0,
-    "breakeven": true
-  },
   "MAGMA": {
     "sym": "MAGMA",
     "side": "LONG",
@@ -48,6 +35,19 @@
     "score": 60,
     "concise": "SHORT BB 0.003169 Score 60 | MonthlyDump -13 90d -67% | Resistance 0.004163 31.4% | Checkpoint 0.0028521 10.0% TP 0.00237675 25.0% | Pump [3, 5, 2, 3, 4, 3] med3.0 Dump [7, 2, 2, 6, 8, 5] med5.5 | Dump expected today, 5.5 days, -25% | Then pump 03 Jan, 3 days, +20%",
     "time": "2026-12-28T13:00:29.332979+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "BLUAI": {
+    "sym": "BLUAI",
+    "side": "SHORT",
+    "price": 0.006693,
+    "tp1": 0.0051985,
+    "checkpoint": 0.006247,
+    "sl": 0.0073623000000000004,
+    "score": 80,
+    "concise": "SHORT BLUAI 0.006693 Score 80 | MonthlyDump -4 90d -32% | Resistance 0.006875 2.7% | Checkpoint 0.006247 6.7% TP 0.0051985 22.3% | Pump [5, 2, 7, 3, 1, 5] med4.0 Dump [2, 2, 3, 2, 4, 5] med2.5 | Dump expected 29 Dec, 2.5 days, -22% | Then pump 01 Jan, 4 days, +35%",
+    "time": "2026-12-28T14:00:27.125057+03:00",
     "sl_count": 0,
     "breakeven": false
   }
