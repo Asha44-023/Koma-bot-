@@ -1,17 +1,4 @@
 {
-  "MAGMA": {
-    "sym": "MAGMA",
-    "side": "LONG",
-    "price": 0.66824,
-    "tp1": 0.8027,
-    "checkpoint": 0.8027,
-    "sl": 0.6749223999999999,
-    "score": 70,
-    "concise": "LONG MAGMA 0.66824 Score 70 | MonthlyPump 7 90d 253% | Support 0.31474 52.9% | Checkpoint 0.8027 20.1% TP 0.8027 20.1% | Pump [3, 2, 7, 4, 1, 1] med2.5 Dump [7, 9, 3, 1, 7, 5] med6.0 | Pump expected today, 2.5 days, +20% | Then dump 31 Dec, 6 days, -25%",
-    "time": "2026-12-28T13:00:29.332979+03:00",
-    "sl_count": 0,
-    "breakeven": true
-  },
   "REZ": {
     "sym": "REZ",
     "side": "SHORT",
@@ -126,6 +113,19 @@
     "score": 90,
     "concise": "SHORT XDP 0.01091 Score 90 | MonthlyDump -7 90d -47% | Resistance 0.01138 4.3% | Checkpoint 0.00969 11.2% TP 0.0081825 25.0% | Pump [6, 1, 3, 2, 2, 3] med2.5 Dump [6, 2, 4, 7, 2, 5] med4.5 | Dump expected 29 Dec, 4.5 days, -25% | Then pump 02 Jan, 2.5 days, +24%",
     "time": "2026-12-28T19:04:47.414400+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "MAGMA": {
+    "sym": "MAGMA",
+    "side": "LONG",
+    "price": 0.94371,
+    "tp1": 1.30902,
+    "checkpoint": 1.30902,
+    "sl": 0.8493390000000001,
+    "score": 70,
+    "concise": "LONG MAGMA 0.94371 Score 70 | MonthlyPump 7 90d 398% | Support 0.31474 66.6% | Checkpoint 1.30902 38.7% TP 1.30902 38.7% | Pump [3, 2, 7, 4, 1, 1] med2.5 Dump [7, 9, 3, 1, 7, 5] med6.0 | Pump expected today, 2.5 days, +39% | Then dump 31 Dec, 6 days, -25%",
+    "time": "2026-12-28T21:00:24.735109+03:00",
     "sl_count": 0,
     "breakeven": false
   }
