@@ -63,5 +63,57 @@
     "time": "2026-12-28T16:00:31.291156+03:00",
     "sl_count": 0,
     "breakeven": false
+  },
+  "CAP": {
+    "sym": "CAP",
+    "side": "LONG",
+    "price": 0.0993,
+    "tp1": 0.12165,
+    "checkpoint": 0.11034,
+    "sl": 0.08937,
+    "score": 90,
+    "concise": "LONG CAP 0.0993 Score 90 | MonthlyPump 8 90d 43% | Support 0.09685 2.5% | Checkpoint 0.11034 11.1% TP 0.12165 22.5% | Pump [9, 3, 2, 6, 2, 7] med4.5 Dump [1, 1, 7, 2, 8, 6] med4.0 | Pump expected today, 4.5 days, +23% | Then dump 02 Jan, 4 days, -25%",
+    "time": "2026-12-28T19:00:29.071123+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "BIRB": {
+    "sym": "BIRB",
+    "side": "LONG",
+    "price": 0.08748,
+    "tp1": 0.10518,
+    "checkpoint": 0.0927,
+    "sl": 0.07873200000000001,
+    "score": 80,
+    "concise": "LONG BIRB 0.08748 Score 80 | MonthlyPump 4 90d 34% | Support 0.075795 13.4% | Checkpoint 0.0927 6.0% TP 0.10518 20.2% | Pump [4, 1, 2, 4, 9, 3] med3.5 Dump [9, 6, 3, 3, 3, 2] med3.0 | Pump expected today, 3.5 days, +20% | Then dump 01 Jan, 3 days, -23%",
+    "time": "2026-12-28T19:00:29.071123+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "OPENLEDGER": {
+    "sym": "OPENLEDGER",
+    "side": "SHORT",
+    "price": 0.07451,
+    "tp1": 0.05684,
+    "checkpoint": 0.07032,
+    "sl": 0.08196100000000002,
+    "score": 70,
+    "concise": "SHORT OPENLEDGER 0.07451 Score 70 | MonthlyDump -8 90d -42% | Resistance 0.0789 5.9% | Checkpoint 0.07032 5.6% TP 0.05684 23.7% | Pump [3, 2, 2, 3, 9, 4] med3.0 Dump [2, 2, 2, 3, 1, 5] med2.0 | Dump expected today, 2 days, -24% | Then pump 30 Dec, 3 days, +15%",
+    "time": "2026-12-28T19:00:29.071123+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "INIT": {
+    "sym": "INIT",
+    "side": "LONG",
+    "price": 0.18472,
+    "tp1": 0.23785,
+    "checkpoint": 0.19542,
+    "sl": 0.166248,
+    "score": 60,
+    "concise": "LONG INIT 0.18472 Score 60 | MonthlyPump 6 90d 78% | Support 0.12122 34.4% | Checkpoint 0.19542 5.8% TP 0.23785 28.8% | Pump [2, 2, 10, 3, 5, 4] med3.5 Dump [2, 5, 2, 2, 1, 3] med2.0 | Pump expected today, 3.5 days, +29% | Then dump 01 Jan, 2 days, -42%",
+    "time": "2026-12-28T19:00:29.071123+03:00",
+    "sl_count": 0,
+    "breakeven": false
   }
 }
