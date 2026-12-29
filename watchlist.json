@@ -38,19 +38,6 @@
     "sl_count": 0,
     "breakeven": false
   },
-  "CATI": {
-    "sym": "CATI",
-    "side": "LONG",
-    "price": 0.0503,
-    "tp1": 0.06221,
-    "checkpoint": 0.054154999999999995,
-    "sl": 0.04527,
-    "score": 90,
-    "concise": "LONG CATI 0.0503 Score 90 | MonthlyPump 5 90d -16% | Support 0.048155 4.3% | Checkpoint 0.054155 7.7% TP 0.06221 23.7% | Pump [2, 2, 5, 1, 2, 5] med2.0 Dump [9, 3, 7, 2, 4, 2] med3.5 | Pump expected 29 Dec, 2 days, +24% | Then dump 31 Dec, 3.5 days, -25%",
-    "time": "2026-12-28T16:00:31.291156+03:00",
-    "sl_count": 1,
-    "breakeven": false
-  },
   "CAP": {
     "sym": "CAP",
     "side": "LONG",
@@ -126,6 +113,19 @@
     "score": 70,
     "concise": "SHORT SKDD 7.459 Score 70 | MonthlyDump -5 90d 15% | Resistance 8.36 12.1% | Checkpoint 6.958 6.7% TP 5.59425 25.0% | Pump [6, 1, 4, 2, 2, 5] med3.0 Dump [6, 2, 1, 3, 1, 5] med2.5 | Dump expected 30 Dec, 2.5 days, -25% | Then pump 01 Jan, 3 days, +34%",
     "time": "2026-12-29T06:00:26.260995+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "H": {
+    "sym": "H",
+    "side": "SHORT",
+    "price": 0.004672,
+    "tp1": 0.003105,
+    "checkpoint": 0.004014,
+    "sl": 0.0051392,
+    "score": 90,
+    "concise": "SHORT H 0.004672 Score 90 | MonthlyDump -11 90d -93% | Resistance 0.004939 5.7% | Checkpoint 0.004014 14.1% TP 0.003105 33.5% | Pump [2, 2, 4, 4, 2, 4] med3.0 Dump [9, 2, 2, 2, 2, 3] med2.0 | Dump expected 30 Dec, 2 days, -34% | Then pump 01 Jan, 3 days, +24%",
+    "time": "2026-12-29T09:00:39.986191+03:00",
     "sl_count": 0,
     "breakeven": false
   }
