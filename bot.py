@@ -60,78 +60,70 @@ def sr_levels(daily,monthly,price):
     return sorted([x for x in cluster(lows) if x[0]<price*0.98],reverse=True),sorted([x for x in cluster(highs) if x[0]>price*1.02])
 
 def analyze(sym,daily,monthly,price):
-    # LAYER 1: MONTHLY FACE, last 35 daily candles
     face=daily[-35:]
     if len(face)<35: return None
     base=min(c["low"] for c in face); top=max(c["high"] for c in face)
     start=face[0]["close"]; month_ret=(price-start)/start*100
     range_pct=(top-base)/base*100
     from_top=(price-top)/top*100; from_base=(price-base)/base*100
-    if range_pct<35: return None  # not volatile monthly face
-    pumped = month_ret>=25 or from_base>=60
-    dumped = month_ret<=-25 or from_top<=-45
+    if range_pct<35: return None
+    pumped = month_ret>=35 and from_base>=60
+    dumped = month_ret<=-30 and from_top<=-40
     if not pumped and not dumped: return None
-
     pts=swing_points(face)
     peaks=[x for x in pts if x[1]=="P"]; troughs=[x for x in pts if x[1]=="T"]
     if len(peaks)<2 or len(troughs)<2: return None
     support,resistance=sr_levels(daily,monthly,price)
 
-    # SHORT side: pumped month, top shape, lower high + support break
     if pumped and not dumped:
         A=peaks[-2][2]; C=peaks[-1][2]
         between=[t[2] for t in troughs if peaks[-2][0]<t[0]<peaks[-1][0]]
         if not between: return None
-        B=min(between)  # neckline/support
-        hh = C>A*1.01; hl = troughs[-1][2]>troughs[-2][2]
-        lower_high = C<A*0.99
-        equal_top = abs(C-A)/A<=0.03
-        # LAYER 2 SHAPE
+        B=min(between)
+        hh=C>A*1.01; hl=troughs[-1][2]>troughs[-2][2]
+        lower_high=C<A*0.99; equal_top=abs(C-A)/A<=0.03
         if hh and hl: shape="Stair-step pump"; prediction="Up while steps hold"
         elif equal_top: shape="M double top"; prediction="Dump if neckline breaks"
         elif lower_high and from_top<=-15: shape="Blow-off top"; prediction="Dump leg to base"
         elif lower_high: shape="Lower-high top"; prediction="Dump if support breaks"
         else: shape="Pump top forming"; prediction="Wait structure"
-        # LAYER 3 STRUCTURE: no short while pump active
         if hh and hl: return None
         if not (lower_high or equal_top): return None
-        confirmed = price < B  # support broken
-        if not confirmed and price > B*1.08: return None  # too far from trigger, no watch
+        confirmed=price<B
+        if not confirmed and price>B*1.08: return None
         cand=[x for x,n in support if x<price*0.95]
-        tp1=cand[0] if cand else max(base, price*0.75)
-        checkpoint=cand[0] if cand else price*0.90
-        return {"sym":sym,"side":"SHORT","price":price,"tp1":tp1,"tp_pct":abs(tp1-price)/price*100,
-                "checkpoint":checkpoint,"sl":C*1.02,"confirmed":confirmed,"trigger":B,
-                "shape":shape,"prediction":prediction,"month_ret":month_ret,
+        tp1=cand[0] if cand else max(base,price*0.75)
+        sl=C*1.02; risk=abs(sl-price)/price*100; reward=abs(tp1-price)/price*100
+        if reward<15 or reward<risk*1.2: return None
+        checkpoint=(price+tp1)/2
+        return {"sym":sym,"side":"SHORT","price":price,"tp1":tp1,"tp_pct":reward,"checkpoint":checkpoint,"sl":sl,"confirmed":confirmed,"trigger":B,"shape":shape,"prediction":prediction,"month_ret":month_ret,
                 "forecast":f"Monthly {month_ret:+.0f}% | Shape: {shape}\nPrediction: {prediction}\nTrigger break {fmt(B)} | Invalid above {fmt(C)}",
-                "concise":f"{'SIGNAL' if confirmed else 'WATCH'} SHORT {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Trigger {fmt(B)} SL {fmt(C*1.02)} TP {fmt(tp1)}"}
+                "concise":f"{'SIGNAL' if confirmed else 'WATCH'} SHORT {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Trigger {fmt(B)} SL {fmt(sl)} TP {fmt(tp1)}"}
 
-    # LONG side: dumped month, bottom shape, higher low + resistance break
     if dumped and not pumped:
         A=troughs[-2][2]; C=troughs[-1][2]
         between=[p[2] for p in peaks if troughs[-2][0]<p[0]<troughs[-1][0]]
         if not between: return None
-        B=max(between)  # neckline/resistance
-        lh = peaks[-1][2]<peaks[-2][2]; ll = C<A*0.99
-        higher_low = C>A*1.01
-        equal_bottom = abs(C-A)/A<=0.03
+        B=max(between)
+        lh=peaks[-1][2]<peaks[-2][2]; ll=C<A*0.99
+        higher_low=C>A*1.01; equal_bottom=abs(C-A)/A<=0.03
         if lh and ll: shape="Waterfall dump"; prediction="Down while lows break"
         elif equal_bottom: shape="W double bottom"; prediction="Pump if neckline breaks"
-        elif higher_low and from_base>=15: shape="V bottom"; prediction="Pump leg to top zone"
+        elif higher_low and from_base>=25: shape="V bottom"; prediction="Pump leg to top zone"
         elif higher_low: shape="Higher-low bottom"; prediction="Pump if resistance breaks"
         else: shape="Dump bottom forming"; prediction="Wait structure"
-        if lh and ll: return None  # dump active, no long
+        if lh and ll: return None
         if not (higher_low or equal_bottom): return None
-        confirmed = price > B
-        if not confirmed and price < B*0.92: return None
+        confirmed=price>B
+        if not confirmed and price<B*0.92: return None
         cand=[x for x,n in resistance if x>price*1.05]
-        tp1=cand[0] if cand else min(top, price*1.25)
-        checkpoint=cand[0] if cand else price*1.10
-        return {"sym":sym,"side":"LONG","price":price,"tp1":tp1,"tp_pct":abs(tp1-price)/price*100,
-                "checkpoint":checkpoint,"sl":C*0.98,"confirmed":confirmed,"trigger":B,
-                "shape":shape,"prediction":prediction,"month_ret":month_ret,
+        tp1=cand[0] if cand else min(top,price*1.25)
+        sl=C*0.98; risk=abs(price-sl)/price*100; reward=abs(tp1-price)/price*100
+        if reward<15 or reward<risk*1.2: return None
+        checkpoint=(price+tp1)/2
+        return {"sym":sym,"side":"LONG","price":price,"tp1":tp1,"tp_pct":reward,"checkpoint":checkpoint,"sl":sl,"confirmed":confirmed,"trigger":B,"shape":shape,"prediction":prediction,"month_ret":month_ret,
                 "forecast":f"Monthly {month_ret:+.0f}% | Shape: {shape}\nPrediction: {prediction}\nTrigger break {fmt(B)} | Invalid below {fmt(C)}",
-                "concise":f"{'SIGNAL' if confirmed else 'WATCH'} LONG {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Trigger {fmt(B)} SL {fmt(C*0.98)} TP {fmt(tp1)}"}
+                "concise":f"{'SIGNAL' if confirmed else 'WATCH'} LONG {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Trigger {fmt(B)} SL {fmt(sl)} TP {fmt(tp1)}"}
     return None
 
 def get_mexc():
@@ -147,9 +139,6 @@ def get_mexc():
             if price: out[sym]={"price":price,"change":change}
         return out
     except Exception as e: print("MEXC fail",e); return {}
-
-def monthly_data(sym):
-    m=get_kline(sym,"Month1",12); return m
 
 def tracker_update(key,pct):
     t=load_json(TRACKER_FILE,{"active_wins":0,"active_losses":0,"watch_wins":0,"watch_losses":0,"total_pnl_pct":0.0})
@@ -194,12 +183,10 @@ def run_once():
     watch,closed_watch=check_book(watch,prices,"watch",False)
     ranked=sorted(prices.items(),key=lambda x:abs(x[1]["change"]),reverse=True)[:SCAN_TOP]; results=[]
     for sym,m in ranked:
-        monthly=monthly_data(sym); daily=get_kline(sym,"Day1",365)
+        monthly=get_kline(sym,"Month1",12); daily=get_kline(sym,"Day1",365)
         if len(daily)<60: continue
         r=analyze(sym,daily,monthly,m["price"])
         if r: results.append(r)
-    # confirmed signals first, then closest to trigger
-    results=sorted(results,key=lambda x:(x["confirmed"],abs(x["price"]-x["trigger"])/x["price"]),reverse=False)
     results=sorted(results,key=lambda x:not x["confirmed"])
     print("TOP10")
     for r in results[:10]: print(r["concise"])
