@@ -1,1 +1,41 @@
-{}
+{
+  "SQD": {
+    "sym": "SQD",
+    "side": "LONG",
+    "price": 0.01063,
+    "tp1": 0.01371,
+    "checkpoint": 0.01371,
+    "sl": 0.0088494,
+    "trigger": 0.0104,
+    "shape": "V bottom",
+    "time": "2026-12-29T10:45:42.824700+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "ROBO": {
+    "sym": "ROBO",
+    "side": "LONG",
+    "price": 0.002704,
+    "tp1": 0.00328,
+    "checkpoint": 0.00328,
+    "sl": 0.0022432199999999998,
+    "trigger": 0.002634,
+    "shape": "V bottom",
+    "time": "2026-12-29T10:45:42.824700+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "CHIP": {
+    "sym": "CHIP",
+    "side": "LONG",
+    "price": 0.01982,
+    "tp1": 0.02142,
+    "checkpoint": 0.02142,
+    "sl": 0.0159054,
+    "trigger": 0.01887,
+    "shape": "V bottom",
+    "time": "2026-12-29T10:45:42.824700+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  }
+}
