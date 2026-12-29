@@ -100,7 +100,7 @@
     "score": 60,
     "concise": "LONG INIT 0.18472 Score 60 | MonthlyPump 6 90d 78% | Support 0.12122 34.4% | Checkpoint 0.19542 5.8% TP 0.23785 28.8% | Pump [2, 2, 10, 3, 5, 4] med3.5 Dump [2, 5, 2, 2, 1, 3] med2.0 | Pump expected today, 3.5 days, +29% | Then dump 01 Jan, 2 days, -42%",
     "time": "2026-12-28T19:00:29.071123+03:00",
-    "sl_count": 0,
+    "sl_count": 1,
     "breakeven": false
   },
   "XDP": {
