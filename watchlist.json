@@ -48,7 +48,7 @@
     "score": 90,
     "concise": "LONG CATI 0.0503 Score 90 | MonthlyPump 5 90d -16% | Support 0.048155 4.3% | Checkpoint 0.054155 7.7% TP 0.06221 23.7% | Pump [2, 2, 5, 1, 2, 5] med2.0 Dump [9, 3, 7, 2, 4, 2] med3.5 | Pump expected 29 Dec, 2 days, +24% | Then dump 31 Dec, 3.5 days, -25%",
     "time": "2026-12-28T16:00:31.291156+03:00",
-    "sl_count": 0,
+    "sl_count": 1,
     "breakeven": false
   },
   "CAP": {
