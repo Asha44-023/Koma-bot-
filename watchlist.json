@@ -24,5 +24,18 @@
     "time": "2026-12-30T01:00:26.810928+03:00",
     "sl_count": 0,
     "breakeven": false
+  },
+  "NAORIS": {
+    "sym": "NAORIS",
+    "side": "LONG",
+    "price": 0.01694,
+    "tp1": 0.02009,
+    "checkpoint": 0.018515,
+    "sl": 0.0150234,
+    "trigger": 0.01775,
+    "shape": "W double bottom",
+    "time": "2026-12-30T05:00:27.093809+03:00",
+    "sl_count": 0,
+    "breakeven": false
   }
 }
