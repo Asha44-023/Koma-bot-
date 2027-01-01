@@ -1,17 +1,4 @@
 {
-  "KITE": {
-    "sym": "KITE",
-    "side": "LONG",
-    "price": 0.06416,
-    "tp1": 0.10874,
-    "checkpoint": 0.08645,
-    "sl": 0.055174,
-    "trigger": 0.06698,
-    "shape": "W double bottom",
-    "time": "2026-12-29T20:00:24.393674+03:00",
-    "sl_count": 0,
-    "breakeven": false
-  },
   "BABY": {
     "sym": "BABY",
     "side": "LONG",
