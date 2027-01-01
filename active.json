@@ -1,17 +1,4 @@
 {
-  "H": {
-    "sym": "H",
-    "side": "LONG",
-    "price": 0.004708,
-    "tp1": 0.006382,
-    "checkpoint": 0.005545,
-    "sl": 0.0037191,
-    "trigger": 0.004477,
-    "shape": "W double bottom",
-    "time": "2026-12-29T10:52:22.633457+03:00",
-    "sl_count": 0,
-    "breakeven": false
-  },
   "PIPPIN": {
     "sym": "PIPPIN",
     "side": "LONG",
