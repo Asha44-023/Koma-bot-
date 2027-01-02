@@ -9,7 +9,7 @@
     "trigger": 5.943,
     "shape": "V bottom",
     "time": "2026-12-31T17:00:26.215840+03:00",
-    "sl_count": 0,
+    "sl_count": 1,
     "breakeven": false
   },
   "TAG": {
