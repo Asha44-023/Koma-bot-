@@ -1,14 +1,15 @@
 # V900.3 SIMPLE TELEGRAM BEST3 FORECAST
 # Monthly face + Shape + Liquidity Sweep entry + Volatile coins
 import json, os, requests
-from datetime import datetime, timezone, timedelta
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo("Africa/Nairobi"); UTC=timezone.utc
 ACTIVE_FILE="active.json"; WATCH_FILE="watchlist.json"; TRACKER_FILE="tracker.json"
 TELEGRAM_TOKEN=os.getenv("TELEGRAM_BOT_TOKEN") or os.getenv("TELEGRAM_TOKEN")
 TELEGRAM_CHAT_ID=os.getenv("TELEGRAM_CHAT_ID") or os.getenv("TELEGRAM_BOT_CHAT_ID") or os.getenv("CHAT_ID")
-MAX_ACTIVE=3; MAX_WATCH=10; MAX_ACTIVE_DAYS=3; SCAN_TOP=120
+MAX_ACTIVE=3; MAX_WATCH=10; MAX_ACTIVE_DAYS=3; SCAN_TOP=200
 STABLECOINS={"USDT","USDC","DAI","FDUSD","TUSD","USDE","USDS","USD1","PYUSD","GUSD","FRAX","LUSD","SUSDE","WBTC","CBBTC","EURC","XUSD","AUSD","USDG","USDD"}
+DEBUG={"scanned":0,"volatile":0,"face":0,"shape":0,"near":0,"rr":0,"ok":0}
 
 def load_json(p,d):
     try:
@@ -84,7 +85,7 @@ def sweep_check(hourly,levels,side):
             b=buckets[k]; b["high"]=max(b["high"],c["high"]); b["low"]=min(b["low"],c["low"]); b["close"]=c["close"]
     h4=[buckets[k] for k in sorted(buckets)]
     if len(h4)<3: return ""
-    for idx in [-1,-2]:
+    for idx in [-1,-2,-3]:
         c1,c2=h4[idx-1],h4[idx]
         if side=="LONG" and c2["low"]<c1["low"] and c2["close"]>c1["low"]:
             hit=[n for n,lv in levels if c2["low"]<lv<c2["close"] and ("Low" in n or n in ("PDL","PWL"))]
@@ -95,6 +96,7 @@ def sweep_check(hourly,levels,side):
     return ""
 
 def analyze(sym,daily,monthly,hourly,price,vol24):
+    DEBUG["scanned"]+=1
     face=daily[-35:]
     if len(face)<35: return None
     base=min(c["low"] for c in face); top=max(c["high"] for c in face)
@@ -103,9 +105,11 @@ def analyze(sym,daily,monthly,hourly,price,vol24):
     from_top=(price-top)/top*100; from_base=(price-base)/base*100
     avg_day=sum((c["high"]-c["low"])/c["close"]*100 for c in daily[-14:])/14
     if range_pct<40 or avg_day<3 or vol24<4: return None
-    pumped = month_ret>=35 and from_base>=60
-    dumped = month_ret<=-30 and from_top<=-40
+    DEBUG["volatile"]+=1
+    pumped = month_ret>=25 and from_base>=40
+    dumped = month_ret<=-20 and from_top<=-30
     if not pumped and not dumped: return None
+    DEBUG["face"]+=1
     pts=swing_points(face)
     peaks=[x for x in pts if x[1]=="P"]; troughs=[x for x in pts if x[1]=="T"]
     if len(peaks)<2 or len(troughs)<2: return None
@@ -124,14 +128,17 @@ def analyze(sym,daily,monthly,hourly,price,vol24):
         elif lower_high and from_top<=-15: shape="Blow-off top"; prediction="Dump leg to base"
         elif lower_high: shape="Lower-high top"; prediction="Dump if support breaks"
         else: return None
+        DEBUG["shape"]+=1
         structure=price<B
-        if not structure and price>B*1.08: return None
+        if not structure and price>B*1.15: return None
+        DEBUG["near"]+=1
         sweep=sweep_check(hourly,levels,"SHORT")
         confirmed=structure and bool(sweep)
         cand=[x for x,n in support if x<price*0.95]
         tp1=cand[0] if cand else max(base,price*0.75)
         sl=C*1.02; risk=abs(sl-price)/price*100; reward=abs(tp1-price)/price*100
         if reward<15 or reward<risk*1.2: return None
+        DEBUG["rr"]+=1; DEBUG["ok"]+=1
         checkpoint=(price+tp1)/2
         return {"sym":sym,"side":"SHORT","price":price,"tp1":tp1,"tp_pct":reward,"checkpoint":checkpoint,"sl":sl,"confirmed":confirmed,"trigger":B,"shape":shape,"prediction":prediction,"month_ret":month_ret,
                 "forecast":f"Monthly {month_ret:+.0f}% | Vol {vol24:.0f}% | Shape: {shape}\nPrediction: {prediction}\nSweep: {sweep or 'none yet'}\nTrigger break {fmt(B)} | Invalid above {fmt(C)}",
@@ -149,14 +156,17 @@ def analyze(sym,daily,monthly,hourly,price,vol24):
         elif higher_low and from_base>=25: shape="V bottom"; prediction="Pump leg to top zone"
         elif higher_low: shape="Higher-low bottom"; prediction="Pump if resistance breaks"
         else: return None
+        DEBUG["shape"]+=1
         structure=price>B
-        if not structure and price<B*0.92: return None
+        if not structure and price<B*0.85: return None
+        DEBUG["near"]+=1
         sweep=sweep_check(hourly,levels,"LONG")
         confirmed=structure and bool(sweep)
         cand=[x for x,n in resistance if x>price*1.05]
         tp1=cand[0] if cand else min(top,price*1.25)
         sl=C*0.98; risk=abs(price-sl)/price*100; reward=abs(tp1-price)/price*100
         if reward<15 or reward<risk*1.2: return None
+        DEBUG["rr"]+=1; DEBUG["ok"]+=1
         checkpoint=(price+tp1)/2
         return {"sym":sym,"side":"LONG","price":price,"tp1":tp1,"tp_pct":reward,"checkpoint":checkpoint,"sl":sl,"confirmed":confirmed,"trigger":B,"shape":shape,"prediction":prediction,"month_ret":month_ret,
                 "forecast":f"Monthly {month_ret:+.0f}% | Vol {vol24:.0f}% | Shape: {shape}\nPrediction: {prediction}\nSweep: {sweep or 'none yet'}\nTrigger break {fmt(B)} | Invalid below {fmt(C)}",
@@ -228,6 +238,7 @@ def run_once():
         if len(daily)<60: continue
         r=analyze(sym,daily,monthly,hourly,m["price"],m["vol24"])
         if r: results.append(r)
+    print("DEBUG",DEBUG)
     results=sorted(results,key=lambda x:not x["confirmed"])
     print("TOP10")
     for r in results[:10]: print(r["concise"])
