@@ -134,9 +134,9 @@ def analyze(sym,daily,monthly,hourly,price,vol24):
         DEBUG["near"]+=1
         sweep=sweep_check(hourly,levels,"SHORT")
         confirmed=structure and bool(sweep)
-        cand=[x for x,n in support if x<price*0.95]
+        cand=[x for x,n in support if x<price*0.85]
         tp1=cand[0] if cand else max(base,price*0.75)
-        sl=C*1.02; risk=abs(sl-price)/price*100; reward=abs(tp1-price)/price*100
+        sl=min(C*1.02,price*1.12); risk=abs(sl-price)/price*100; reward=abs(tp1-price)/price*100
         if reward<15 or reward<risk*1.2: return None
         DEBUG["rr"]+=1; DEBUG["ok"]+=1
         checkpoint=(price+tp1)/2
@@ -162,9 +162,9 @@ def analyze(sym,daily,monthly,hourly,price,vol24):
         DEBUG["near"]+=1
         sweep=sweep_check(hourly,levels,"LONG")
         confirmed=structure and bool(sweep)
-        cand=[x for x,n in resistance if x>price*1.05]
+        cand=[x for x,n in resistance if x>price*1.15]
         tp1=cand[0] if cand else min(top,price*1.25)
-        sl=C*0.98; risk=abs(price-sl)/price*100; reward=abs(tp1-price)/price*100
+        sl=max(C*0.98,price*0.88); risk=abs(price-sl)/price*100; reward=abs(tp1-price)/price*100
         if reward<15 or reward<risk*1.2: return None
         DEBUG["rr"]+=1; DEBUG["ok"]+=1
         checkpoint=(price+tp1)/2
