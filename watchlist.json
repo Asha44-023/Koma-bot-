@@ -61,7 +61,7 @@
     "trigger": 0.0747,
     "shape": "Higher-low bottom",
     "time": "2027-01-02T17:14:30.737578+03:00",
-    "sl_count": 0,
+    "sl_count": 1,
     "breakeven": false
   },
   "TIA": {
@@ -100,7 +100,7 @@
     "trigger": 1.056,
     "shape": "W double bottom",
     "time": "2027-01-02T17:14:30.737578+03:00",
-    "sl_count": 0,
+    "sl_count": 1,
     "breakeven": false
   },
   "SAFE": {
