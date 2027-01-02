@@ -51,19 +51,6 @@
     "sl_count": 0,
     "breakeven": false
   },
-  "IMX": {
-    "sym": "IMX",
-    "side": "LONG",
-    "price": 0.0638,
-    "tp1": 0.07475000000000001,
-    "checkpoint": 0.069275,
-    "sl": 0.064582,
-    "trigger": 0.0747,
-    "shape": "Higher-low bottom",
-    "time": "2027-01-02T17:14:30.737578+03:00",
-    "sl_count": 1,
-    "breakeven": false
-  },
   "TIA": {
     "sym": "TIA",
     "side": "LONG",
@@ -90,19 +77,6 @@
     "sl_count": 0,
     "breakeven": false
   },
-  "RPL": {
-    "sym": "RPL",
-    "side": "LONG",
-    "price": 0.912,
-    "tp1": 1.0590000000000002,
-    "checkpoint": 0.9855,
-    "sl": 0.9329599999999999,
-    "trigger": 1.056,
-    "shape": "W double bottom",
-    "time": "2027-01-02T17:14:30.737578+03:00",
-    "sl_count": 1,
-    "breakeven": false
-  },
   "SAFE": {
     "sym": "SAFE",
     "side": "LONG",
@@ -126,6 +100,32 @@
     "trigger": 0.002848,
     "shape": "W double bottom",
     "time": "2027-01-02T17:14:30.737578+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "USELESS": {
+    "sym": "USELESS",
+    "side": "SHORT",
+    "price": 0.09205,
+    "tp1": 0.070405,
+    "checkpoint": 0.08122750000000001,
+    "sl": 0.10309600000000002,
+    "trigger": 0.1047,
+    "shape": "M double top",
+    "time": "2027-01-02T19:00:19.186308+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "GUN": {
+    "sym": "GUN",
+    "side": "LONG",
+    "price": 0.001025,
+    "tp1": 0.0011915625,
+    "checkpoint": 0.0011082812499999999,
+    "sl": 0.000984,
+    "trigger": 0.001165,
+    "shape": "Higher-low bottom",
+    "time": "2027-01-02T19:00:19.186308+03:00",
     "sl_count": 0,
     "breakeven": false
   }
