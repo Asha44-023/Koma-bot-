@@ -1,1 +1,28 @@
-{}
+{
+  "ZAMA": {
+    "sym": "ZAMA",
+    "side": "LONG",
+    "price": 0.03301,
+    "tp1": 0.04037,
+    "checkpoint": 0.03669,
+    "sl": 0.0290488,
+    "trigger": 0.0321,
+    "shape": "W double bottom",
+    "time": "2027-01-02T17:14:30.737578+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  },
+  "FIGHT": {
+    "sym": "FIGHT",
+    "side": "SHORT",
+    "price": 0.015774,
+    "tp1": 0.012443,
+    "checkpoint": 0.0141085,
+    "sl": 0.017666880000000003,
+    "trigger": 0.018154,
+    "shape": "Blow-off top",
+    "time": "2027-01-02T17:14:30.737578+03:00",
+    "sl_count": 0,
+    "breakeven": false
+  }
+}
