@@ -1,17 +1,4 @@
 {
-  "MSTU": {
-    "sym": "MSTU",
-    "side": "LONG",
-    "price": 5.663,
-    "tp1": 6.852,
-    "checkpoint": 6.2575,
-    "sl": 4.7628,
-    "trigger": 5.943,
-    "shape": "V bottom",
-    "time": "2026-12-31T17:00:26.215840+03:00",
-    "sl_count": 1,
-    "breakeven": false
-  },
   "TAG": {
     "sym": "TAG",
     "side": "SHORT",
