@@ -1,15 +1,1 @@
-{
-  "PIPPIN": {
-    "sym": "PIPPIN",
-    "side": "LONG",
-    "price": 0.0103,
-    "tp1": 0.01291,
-    "checkpoint": 0.011605,
-    "sl": 0.0088886,
-    "trigger": 0.01,
-    "shape": "Higher-low bottom",
-    "time": "2026-12-30T10:00:23.297579+03:00",
-    "sl_count": 0,
-    "breakeven": false
-  }
-}
+{}
