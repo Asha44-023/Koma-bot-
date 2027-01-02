@@ -22,7 +22,7 @@
     "trigger": 0.01586,
     "shape": "W double bottom",
     "time": "2026-12-31T03:00:25.901452+03:00",
-    "sl_count": 0,
+    "sl_count": 1,
     "breakeven": false
   }
 }
