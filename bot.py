@@ -1,7 +1,7 @@
 # V900.3 SIMPLE TELEGRAM BEST3 FORECAST
-# Monthly face + Shape + Structure entry
+# Monthly face + Shape + Liquidity Sweep entry + Volatile coins
 import json, os, requests
-from datetime import datetime, timezone
+from datetime import datetime, timezone, timedelta
 from zoneinfo import ZoneInfo
 TZ=ZoneInfo("Africa/Nairobi"); UTC=timezone.utc
 ACTIVE_FILE="active.json"; WATCH_FILE="watchlist.json"; TRACKER_FILE="tracker.json"
@@ -59,14 +59,55 @@ def sr_levels(daily,monthly,price):
         return [(x,n) for x,n in out]
     return sorted([x for x in cluster(lows) if x[0]<price*0.98],reverse=True),sorted([x for x in cluster(highs) if x[0]>price*1.02])
 
-def analyze(sym,daily,monthly,price):
+def liquidity_levels(daily,monthly,hourly):
+    lv=[]
+    if len(daily)>=2: lv += [("PDH",daily[-2]["high"]),("PDL",daily[-2]["low"])]
+    if len(daily)>=8:
+        wk=daily[-8:-1]; lv += [("PWH",max(c["high"] for c in wk)),("PWL",min(c["low"] for c in wk))]
+    if len(monthly)>=2: lv += [("Monthly High",monthly[-2]["high"]),("Monthly Low",monthly[-2]["low"])]
+    # sessions today/yesterday Nairobi: Asian 3-11, London 11-17, NewYork 17-24
+    for c in hourly[-48:]:
+        h=datetime.fromtimestamp(c["time"],UTC).astimezone(TZ).hour; s=session_name(h)
+        lv.append((s+" High",c["high"])); lv.append((s+" Low",c["low"]))
+    # equal highs/lows from swings, cluster within 1%
+    pts=swing_points(daily[-60:])
+    for typ,name in [("P","Equal Highs"),("T","Equal Lows")]:
+        vals=[x[2] for x in pts if x[1]==typ]
+        for v in vals:
+            if sum(1 for x in vals if abs(x-v)/v<=0.01)>=2: lv.append((name,v))
+    return lv
+
+def sweep_check(hourly,levels,side):
+    # build 4H candles from 1H
+    buckets={}
+    for c in hourly:
+        k=int(c["time"])//14400
+        if k not in buckets: buckets[k]={"time":k*14400,"open":c["open"],"high":c["high"],"low":c["low"],"close":c["close"]}
+        else:
+            b=buckets[k]; b["high"]=max(b["high"],c["high"]); b["low"]=min(b["low"],c["low"]); b["close"]=c["close"]
+    h4=[buckets[k] for k in sorted(buckets)]
+    if len(h4)<3: return ""
+    # check last 2 closed/forming 4H as C2, previous as C1
+    for idx in [-1,-2]:
+        c1,c2=h4[idx-1],h4[idx]
+        if side=="LONG" and c2["low"]<c1["low"] and c2["close"]>c1["low"]:
+            hit=[n for n,lv in levels if c2["low"]<lv<c2["close"] and "Low" in n or n in ("PDL","PWL")]
+            return "4H C2 swept C1 low"+(f" + {hit[0]}" if hit else "")+", closed inside"
+        if side=="SHORT" and c2["high"]>c1["high"] and c2["close"]<c1["high"]:
+            hit=[n for n,lv in levels if c2["close"]<lv<c2["high"] and "High" in n or n in ("PDH","PWH")]
+            return "4H C2 swept C1 high"+(f" + {hit[0]}" if hit else "")+", closed inside"
+    return ""
+
+def analyze(sym,daily,monthly,hourly,price,vol24):
     face=daily[-35:]
     if len(face)<35: return None
     base=min(c["low"] for c in face); top=max(c["high"] for c in face)
     start=face[0]["close"]; month_ret=(price-start)/start*100
     range_pct=(top-base)/base*100
     from_top=(price-top)/top*100; from_base=(price-base)/base*100
-    if range_pct<35: return None
+    # VOLATILE ONLY: big monthly range + big daily candles + moving today
+    avg_day=sum((c["high"]-c["low"])/c["close"]*100 for c in daily[-14:])/14
+    if range_pct<50 or avg_day<4 or vol24<6: return None
     pumped = month_ret>=35 and from_base>=60
     dumped = month_ret<=-30 and from_top<=-40
     if not pumped and not dumped: return None
@@ -74,6 +115,7 @@ def analyze(sym,daily,monthly,price):
     peaks=[x for x in pts if x[1]=="P"]; troughs=[x for x in pts if x[1]=="T"]
     if len(peaks)<2 or len(troughs)<2: return None
     support,resistance=sr_levels(daily,monthly,price)
+    levels=liquidity_levels(daily,monthly,hourly)
 
     if pumped and not dumped:
         A=peaks[-2][2]; C=peaks[-1][2]
@@ -82,23 +124,23 @@ def analyze(sym,daily,monthly,price):
         B=min(between)
         hh=C>A*1.01; hl=troughs[-1][2]>troughs[-2][2]
         lower_high=C<A*0.99; equal_top=abs(C-A)/A<=0.03
-        if hh and hl: shape="Stair-step pump"; prediction="Up while steps hold"
-        elif equal_top: shape="M double top"; prediction="Dump if neckline breaks"
+        if hh and hl: return None
+        if equal_top: shape="M double top"; prediction="Dump if neckline breaks"
         elif lower_high and from_top<=-15: shape="Blow-off top"; prediction="Dump leg to base"
         elif lower_high: shape="Lower-high top"; prediction="Dump if support breaks"
-        else: shape="Pump top forming"; prediction="Wait structure"
-        if hh and hl: return None
-        if not (lower_high or equal_top): return None
-        confirmed=price<B
-        if not confirmed and price>B*1.08: return None
+        else: return None
+        structure=price<B
+        if not structure and price>B*1.08: return None
+        sweep=sweep_check(hourly,levels,"SHORT")
+        confirmed=structure and bool(sweep)
         cand=[x for x,n in support if x<price*0.95]
         tp1=cand[0] if cand else max(base,price*0.75)
         sl=C*1.02; risk=abs(sl-price)/price*100; reward=abs(tp1-price)/price*100
         if reward<15 or reward<risk*1.2: return None
         checkpoint=(price+tp1)/2
         return {"sym":sym,"side":"SHORT","price":price,"tp1":tp1,"tp_pct":reward,"checkpoint":checkpoint,"sl":sl,"confirmed":confirmed,"trigger":B,"shape":shape,"prediction":prediction,"month_ret":month_ret,
-                "forecast":f"Monthly {month_ret:+.0f}% | Shape: {shape}\nPrediction: {prediction}\nTrigger break {fmt(B)} | Invalid above {fmt(C)}",
-                "concise":f"{'SIGNAL' if confirmed else 'WATCH'} SHORT {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Trigger {fmt(B)} SL {fmt(sl)} TP {fmt(tp1)}"}
+                "forecast":f"Monthly {month_ret:+.0f}% | Vol {vol24:.0f}% | Shape: {shape}\nPrediction: {prediction}\nSweep: {sweep or 'none yet'}\nTrigger break {fmt(B)} | Invalid above {fmt(C)}",
+                "concise":f"{'SIGNAL' if confirmed else 'WATCH'} SHORT {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Sweep:{bool(sweep)} | Trigger {fmt(B)} SL {fmt(sl)} TP {fmt(tp1)}"}
 
     if dumped and not pumped:
         A=troughs[-2][2]; C=troughs[-1][2]
@@ -107,23 +149,23 @@ def analyze(sym,daily,monthly,price):
         B=max(between)
         lh=peaks[-1][2]<peaks[-2][2]; ll=C<A*0.99
         higher_low=C>A*1.01; equal_bottom=abs(C-A)/A<=0.03
-        if lh and ll: shape="Waterfall dump"; prediction="Down while lows break"
-        elif equal_bottom: shape="W double bottom"; prediction="Pump if neckline breaks"
+        if lh and ll: return None
+        if equal_bottom: shape="W double bottom"; prediction="Pump if neckline breaks"
         elif higher_low and from_base>=25: shape="V bottom"; prediction="Pump leg to top zone"
         elif higher_low: shape="Higher-low bottom"; prediction="Pump if resistance breaks"
-        else: shape="Dump bottom forming"; prediction="Wait structure"
-        if lh and ll: return None
-        if not (higher_low or equal_bottom): return None
-        confirmed=price>B
-        if not confirmed and price<B*0.92: return None
+        else: return None
+        structure=price>B
+        if not structure and price<B*0.92: return None
+        sweep=sweep_check(hourly,levels,"LONG")
+        confirmed=structure and bool(sweep)
         cand=[x for x,n in resistance if x>price*1.05]
         tp1=cand[0] if cand else min(top,price*1.25)
         sl=C*0.98; risk=abs(price-sl)/price*100; reward=abs(tp1-price)/price*100
         if reward<15 or reward<risk*1.2: return None
         checkpoint=(price+tp1)/2
         return {"sym":sym,"side":"LONG","price":price,"tp1":tp1,"tp_pct":reward,"checkpoint":checkpoint,"sl":sl,"confirmed":confirmed,"trigger":B,"shape":shape,"prediction":prediction,"month_ret":month_ret,
-                "forecast":f"Monthly {month_ret:+.0f}% | Shape: {shape}\nPrediction: {prediction}\nTrigger break {fmt(B)} | Invalid below {fmt(C)}",
-                "concise":f"{'SIGNAL' if confirmed else 'WATCH'} LONG {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Trigger {fmt(B)} SL {fmt(sl)} TP {fmt(tp1)}"}
+                "forecast":f"Monthly {month_ret:+.0f}% | Vol {vol24:.0f}% | Shape: {shape}\nPrediction: {prediction}\nSweep: {sweep or 'none yet'}\nTrigger break {fmt(B)} | Invalid below {fmt(C)}",
+                "concise":f"{'SIGNAL' if confirmed else 'WATCH'} LONG {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Sweep:{bool(sweep)} | Trigger {fmt(B)} SL {fmt(sl)} TP {fmt(tp1)}"}
     return None
 
 def get_mexc():
@@ -134,9 +176,12 @@ def get_mexc():
             if "_USDT" not in raw: continue
             sym=raw.replace("_USDT","")
             if sym in ["BTC","ETH"] or sym in STABLECOINS or "STOCK" in sym: continue
-            try: price=float(t.get("lastPrice",0) or 0); change=float(t.get("riseFallRate",0) or 0)*100
+            try:
+                price=float(t.get("lastPrice",0) or 0); change=float(t.get("riseFallRate",0) or 0)*100
+                hi=float(t.get("high24Price",0) or 0); lo=float(t.get("low24Price",0) or 0)
+                vol24=(hi-lo)/lo*100 if lo else abs(change)
             except: continue
-            if price: out[sym]={"price":price,"change":change}
+            if price: out[sym]={"price":price,"change":change,"vol24":vol24}
         return out
     except Exception as e: print("MEXC fail",e); return {}
 
@@ -181,11 +226,13 @@ def run_once():
     if not prices: return
     active,closed_active=check_book(active,prices,"active",True)
     watch,closed_watch=check_book(watch,prices,"watch",False)
-    ranked=sorted(prices.items(),key=lambda x:abs(x[1]["change"]),reverse=True)[:SCAN_TOP]; results=[]
+    # volatile coins first: 24h range + 24h move
+    ranked=sorted(prices.items(),key=lambda x:x[1]["vol24"]+abs(x[1]["change"]),reverse=True)[:SCAN_TOP]; results=[]
     for sym,m in ranked:
-        monthly=get_kline(sym,"Month1",12); daily=get_kline(sym,"Day1",365)
+        if m["vol24"]<6: continue
+        monthly=get_kline(sym,"Month1",12); daily=get_kline(sym,"Day1",365); hourly=get_kline(sym,"Min60",200)
         if len(daily)<60: continue
-        r=analyze(sym,daily,monthly,m["price"])
+        r=analyze(sym,daily,monthly,hourly,m["price"],m["vol24"])
         if r: results.append(r)
     results=sorted(results,key=lambda x:not x["confirmed"])
     print("TOP10")
