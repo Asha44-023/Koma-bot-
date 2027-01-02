@@ -1,15 +1,1 @@
-{
-  "TAG": {
-    "sym": "TAG",
-    "side": "SHORT",
-    "price": 0.0007279,
-    "tp1": 0.0006122,
-    "checkpoint": 0.0006700499999999999,
-    "sl": 0.000770406,
-    "trigger": 0.0006797,
-    "shape": "Blow-off top",
-    "time": "2027-01-01T22:00:18.696449+03:00",
-    "sl_count": 0,
-    "breakeven": false
-  }
-}
+{}
