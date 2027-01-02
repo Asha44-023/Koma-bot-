@@ -133,15 +133,16 @@ def analyze(sym,daily,monthly,hourly,price,vol24):
         if not structure and price>B*1.15: return None
         DEBUG["near"]+=1
         sweep=sweep_check(hourly,levels,"SHORT")
-        confirmed=structure and bool(sweep)
+        chase=structure and price<B*0.92
+        confirmed=structure and bool(sweep) and not chase
         cand=[x for x,n in support if x<price*0.85]
         tp1=cand[0] if cand else max(base,price*0.75)
-        sl=min(C*1.02,price*1.12); risk=abs(sl-price)/price*100; reward=abs(tp1-price)/price*100
+        sl=max(min(C*1.02,price*1.12),price*1.04); risk=abs(sl-price)/price*100; reward=abs(tp1-price)/price*100
         if reward<15 or reward<risk*1.2: return None
         DEBUG["rr"]+=1; DEBUG["ok"]+=1
         checkpoint=(price+tp1)/2
         return {"sym":sym,"side":"SHORT","price":price,"tp1":tp1,"tp_pct":reward,"checkpoint":checkpoint,"sl":sl,"confirmed":confirmed,"trigger":B,"shape":shape,"prediction":prediction,"month_ret":month_ret,
-                "forecast":f"Monthly {month_ret:+.0f}% | Vol {vol24:.0f}% | Shape: {shape}\nPrediction: {prediction}\nSweep: {sweep or 'none yet'}\nTrigger break {fmt(B)} | Invalid above {fmt(C)}",
+                "forecast":f"Monthly {month_ret:+.0f}% | Vol {vol24:.0f}% | Shape: {shape}\nPrediction: {prediction}\nSweep: {sweep or 'none yet'}{' | Chase, wait retest' if chase else ''}\nTrigger break {fmt(B)} | Invalid above {fmt(C)}",
                 "concise":f"{'SIGNAL' if confirmed else 'WATCH'} SHORT {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Sweep:{bool(sweep)} | Trigger {fmt(B)} SL {fmt(sl)} TP {fmt(tp1)}"}
 
     if dumped and not pumped:
@@ -161,15 +162,16 @@ def analyze(sym,daily,monthly,hourly,price,vol24):
         if not structure and price<B*0.85: return None
         DEBUG["near"]+=1
         sweep=sweep_check(hourly,levels,"LONG")
-        confirmed=structure and bool(sweep)
+        chase=structure and price>B*1.08
+        confirmed=structure and bool(sweep) and not chase
         cand=[x for x,n in resistance if x>price*1.15]
         tp1=cand[0] if cand else min(top,price*1.25)
-        sl=max(C*0.98,price*0.88); risk=abs(price-sl)/price*100; reward=abs(tp1-price)/price*100
+        sl=min(max(C*0.98,price*0.88),price*0.96); risk=abs(price-sl)/price*100; reward=abs(tp1-price)/price*100
         if reward<15 or reward<risk*1.2: return None
         DEBUG["rr"]+=1; DEBUG["ok"]+=1
         checkpoint=(price+tp1)/2
         return {"sym":sym,"side":"LONG","price":price,"tp1":tp1,"tp_pct":reward,"checkpoint":checkpoint,"sl":sl,"confirmed":confirmed,"trigger":B,"shape":shape,"prediction":prediction,"month_ret":month_ret,
-                "forecast":f"Monthly {month_ret:+.0f}% | Vol {vol24:.0f}% | Shape: {shape}\nPrediction: {prediction}\nSweep: {sweep or 'none yet'}\nTrigger break {fmt(B)} | Invalid below {fmt(C)}",
+                "forecast":f"Monthly {month_ret:+.0f}% | Vol {vol24:.0f}% | Shape: {shape}\nPrediction: {prediction}\nSweep: {sweep or 'none yet'}{' | Chase, wait retest' if chase else ''}\nTrigger break {fmt(B)} | Invalid below {fmt(C)}",
                 "concise":f"{'SIGNAL' if confirmed else 'WATCH'} LONG {sym} {fmt(price)} | Monthly {month_ret:+.0f}% | {shape} | Sweep:{bool(sweep)} | Trigger {fmt(B)} SL {fmt(sl)} TP {fmt(tp1)}"}
     return None
 
