@@ -65,11 +65,9 @@ def liquidity_levels(daily,monthly,hourly):
     if len(daily)>=8:
         wk=daily[-8:-1]; lv += [("PWH",max(c["high"] for c in wk)),("PWL",min(c["low"] for c in wk))]
     if len(monthly)>=2: lv += [("Monthly High",monthly[-2]["high"]),("Monthly Low",monthly[-2]["low"])]
-    # sessions today/yesterday Nairobi: Asian 3-11, London 11-17, NewYork 17-24
     for c in hourly[-48:]:
         h=datetime.fromtimestamp(c["time"],UTC).astimezone(TZ).hour; s=session_name(h)
         lv.append((s+" High",c["high"])); lv.append((s+" Low",c["low"]))
-    # equal highs/lows from swings, cluster within 1%
     pts=swing_points(daily[-60:])
     for typ,name in [("P","Equal Highs"),("T","Equal Lows")]:
         vals=[x[2] for x in pts if x[1]==typ]
@@ -78,7 +76,6 @@ def liquidity_levels(daily,monthly,hourly):
     return lv
 
 def sweep_check(hourly,levels,side):
-    # build 4H candles from 1H
     buckets={}
     for c in hourly:
         k=int(c["time"])//14400
@@ -87,14 +84,13 @@ def sweep_check(hourly,levels,side):
             b=buckets[k]; b["high"]=max(b["high"],c["high"]); b["low"]=min(b["low"],c["low"]); b["close"]=c["close"]
     h4=[buckets[k] for k in sorted(buckets)]
     if len(h4)<3: return ""
-    # check last 2 closed/forming 4H as C2, previous as C1
     for idx in [-1,-2]:
         c1,c2=h4[idx-1],h4[idx]
         if side=="LONG" and c2["low"]<c1["low"] and c2["close"]>c1["low"]:
-            hit=[n for n,lv in levels if c2["low"]<lv<c2["close"] and "Low" in n or n in ("PDL","PWL")]
+            hit=[n for n,lv in levels if c2["low"]<lv<c2["close"] and ("Low" in n or n in ("PDL","PWL"))]
             return "4H C2 swept C1 low"+(f" + {hit[0]}" if hit else "")+", closed inside"
         if side=="SHORT" and c2["high"]>c1["high"] and c2["close"]<c1["high"]:
-            hit=[n for n,lv in levels if c2["close"]<lv<c2["high"] and "High" in n or n in ("PDH","PWH")]
+            hit=[n for n,lv in levels if c2["close"]<lv<c2["high"] and ("High" in n or n in ("PDH","PWH"))]
             return "4H C2 swept C1 high"+(f" + {hit[0]}" if hit else "")+", closed inside"
     return ""
 
@@ -105,9 +101,8 @@ def analyze(sym,daily,monthly,hourly,price,vol24):
     start=face[0]["close"]; month_ret=(price-start)/start*100
     range_pct=(top-base)/base*100
     from_top=(price-top)/top*100; from_base=(price-base)/base*100
-    # VOLATILE ONLY: big monthly range + big daily candles + moving today
     avg_day=sum((c["high"]-c["low"])/c["close"]*100 for c in daily[-14:])/14
-    if range_pct<50 or avg_day<4 or vol24<6: return None
+    if range_pct<40 or avg_day<3 or vol24<4: return None
     pumped = month_ret>=35 and from_base>=60
     dumped = month_ret<=-30 and from_top<=-40
     if not pumped and not dumped: return None
@@ -178,7 +173,7 @@ def get_mexc():
             if sym in ["BTC","ETH"] or sym in STABLECOINS or "STOCK" in sym: continue
             try:
                 price=float(t.get("lastPrice",0) or 0); change=float(t.get("riseFallRate",0) or 0)*100
-                hi=float(t.get("high24Price",0) or 0); lo=float(t.get("low24Price",0) or 0)
+                hi=float(t.get("high24Price",0) or 0); lo=float(t.get("lower24Price",0) or t.get("low24Price",0) or 0)
                 vol24=(hi-lo)/lo*100 if lo else abs(change)
             except: continue
             if price: out[sym]={"price":price,"change":change,"vol24":vol24}
@@ -226,10 +221,9 @@ def run_once():
     if not prices: return
     active,closed_active=check_book(active,prices,"active",True)
     watch,closed_watch=check_book(watch,prices,"watch",False)
-    # volatile coins first: 24h range + 24h move
     ranked=sorted(prices.items(),key=lambda x:x[1]["vol24"]+abs(x[1]["change"]),reverse=True)[:SCAN_TOP]; results=[]
     for sym,m in ranked:
-        if m["vol24"]<6: continue
+        if m["vol24"]<4: continue
         monthly=get_kline(sym,"Month1",12); daily=get_kline(sym,"Day1",365); hourly=get_kline(sym,"Min60",200)
         if len(daily)<60: continue
         r=analyze(sym,daily,monthly,hourly,m["price"],m["vol24"])
